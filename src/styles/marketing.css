@@ -1,0 +1,25 @@
+@import "@fontsource/plus-jakarta-sans/400.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/plus-jakarta-sans/800.css";
+
+/* Practice Portal public site. Scoped under .pp so it never leaks into /app or /client. */
+.pp { font-family: "Plus Jakarta Sans", system-ui, sans-serif; color: #10183A; -webkit-font-smoothing: antialiased; }
+/* Headings and form controls take the site font even when a host app styles
+   h1-h6 or .font-display globally (for example with a serif). */
+.pp :is(h1, h2, h3, h4, h5, h6, .font-display, button, input, select, textarea) { font-family: inherit; }
+.pp .pp-display { font-weight: 800; letter-spacing: -0.04em; line-height: 1.02; }
+.pp :focus-visible { outline: 3px solid #061030; outline-offset: 3px; border-radius: 12px; }
+.pp-orange-bg { background: linear-gradient(160deg, #FEB402 0%, #FA8A0A 45%, #F36302 100%); }
+.pp-orange-bg :focus-visible { outline-color: #061030; }
+.pp-cta-bg { background: linear-gradient(100deg, #FEB402, #F36302); }
+.pp-grad-text { background: linear-gradient(100deg, #FEB402, #F36302); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pp-navy-bg { background: #061030; }
+.pp-navy-bg :focus-visible { outline-color: #FEB402; }
+/* Orange hero with a white floor, so the product screens sit half on orange, half on white. */
+.pp-hero-split { background: linear-gradient(#FFFFFF, #FFFFFF) bottom / 100% var(--pp-floor, 240px) no-repeat, linear-gradient(160deg, #FEB402 0%, #FA8A0A 45%, #F36302 100%); }
+@media (prefers-reduced-motion: reduce) {
+  .pp *, .pp *::before, .pp *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (min-width: 768px) { .pp-setup { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); } }

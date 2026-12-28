@@ -1,0 +1,32 @@
+/* ─── Platform Admin Dashboard (scoped under .pp-admin) ─── */
+@import "@fontsource/plus-jakarta-sans/latin-400.css";
+@import "@fontsource/plus-jakarta-sans/latin-500.css";
+@import "@fontsource/plus-jakarta-sans/latin-600.css";
+@import "@fontsource/plus-jakarta-sans/latin-700.css";
+@import "@fontsource/plus-jakarta-sans/latin-800.css";
+
+.pp-admin {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  background: #FBF8F5;
+  color: #10183A;
+  -webkit-font-smoothing: antialiased;
+}
+.pp-admin :is(h1, h2, h3, h4, h5, h6, .font-display, button, input, select, textarea) {
+  font-family: inherit;
+}
+.pp-admin :focus-visible {
+  outline: 3px solid #F36302;
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.pp-admin .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-admin *,
+  .pp-admin *::before,
+  .pp-admin *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

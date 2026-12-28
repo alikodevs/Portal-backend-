@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/@prisma/client/practice"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL_PRACTICE")
+}
+
+enum LeadCaseType {
+  GREEN_CARD
+  CITIZENSHIP
+  TPS
+  FAMILY_PETITION
+  ASYLUM
+  OTHER_IMMIGRATION
+  PERSONAL_INJURY
+  DIVORCE
+  CHILD_CUSTODY
+  CHILD_SUPPORT
+  ADOPTION
+  FAMILY_LAW
+  CRIMINAL_DEFENSE
+  BUSINESS_CORPORATE
+  REAL_ESTATE
+  ESTATE_PLANNING
+  EMPLOYMENT_LAW
+  GENERAL_LEGAL
+  NOT_SURE
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  CONSULT_SCHEDULED
+  RETAINED
+  CLOSED
+}
+
+enum TaskPriority {
+  LOW
+  MED
+  HIGH
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  OVERDUE
+}
+
+enum DocumentStatus {
+  PENDING
+  APPROVED
+  NEEDS_REVISION
+  REQUESTED
+}
+
+enum UploadedBy {
+  CLIENT
+  STAFF
+}
+
+enum AppointmentType {
+  CONSULT
+  FOLLOW_UP
+  DOC_REVIEW
+}
+
+enum AppointmentStatus {
+  REQUESTED
+  ACCEPTED_PENDING_PAYMENT
+  CONFIRMED
+  RESCHEDULE_PROPOSED
+  BOOKED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum InjuryCategory {
+  AUTO_ACCIDENT
+  MEDICAL_MALPRACTICE
+  WORK_INJURY
+  OTHER_INJURY
+}
+
+model Lead {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  fullName  String       @map("full_name") @db.VarChar(255)
+  email     String       @db.VarChar(255)
+  phone     String?      @db.VarChar(50)
+  source    String?      @db.VarChar(100)
+  caseType  LeadCaseType @default(NOT_SURE) @map("case_type")
+  status    LeadStatus   @default(NEW)
+  notes     String?
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  appointments Appointment[]
+
+  @@index([tenantId, status])
+  @@map("leads")
+}
+
+model PracticeArea {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  key       String   @db.VarChar(64)
+  name      String   @db.VarChar(120)
+  icon      String   @default("Scale") @db.VarChar(64)
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  matterTypes MatterType[]
+
+  @@index([tenantId])
+  @@map("practice_areas")
+}
+
+model MatterType {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  practiceAreaId  String   @map("practice_area_id") @db.Uuid
+  key             String   @db.VarChar(80)
+  name            String   @db.VarChar(120)
+  numberPrefix    String   @default("MAT") @map("number_prefix") @db.VarChar(20)
+  defaultFeeModel String   @default("flat") @map("default_fee_model") @db.VarChar(30)
+  enabled         Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  practiceArea PracticeArea    @relation(fields: [practiceAreaId], references: [id], onDelete: Cascade)
+  stages       StageTemplate[]
+  matters      Matter[]
+
+  @@index([tenantId])
+  @@map("matter_types")
+}
+
+model StageTemplate {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  matterTypeId    String   @map("matter_type_id") @db.Uuid
+  sortOrder       Int      @default(0) @map("sort_order")
+  key             String   @db.VarChar(80)
+  name            String   @db.VarChar(120)
+  clientName      String   @map("client_name") @db.VarChar(120)
+  clientExplainer String?  @map("client_explainer")
+  slaDays         Int?     @map("sla_days")
+  colorDot        String?  @map("color_dot") @db.VarChar(32)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  matterType MatterType @relation(fields: [matterTypeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, matterTypeId])
+  @@map("stage_templates")
+}
+
+model Matter {
+  referenceNumber  String?  @map("reference_number")
+  feeModel         String?  @map("fee_model")
+  totalFee         Decimal? @map("total_fee") @db.Decimal(12, 2)
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  clientId         String?  @map("client_id") @db.Uuid // Logical ref to user-service
+  matterTypeId     String?  @map("matter_type_id") @db.Uuid
+  title            String   @db.VarChar(255)
+  caseType         String   @map("case_type") @db.VarChar(100)
+  stage            String   @default("INTAKE") @db.VarChar(100)
+  currentStageKey  String?  @map("current_stage_key") @db.VarChar(100)
+  filingNumber     String?  @map("filing_number") @db.VarChar(255)
+  assignedStaffIds Json?    @map("assigned_staff_ids")
+  metadata         Json?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  matterType      MatterType?       @relation(fields: [matterTypeId], references: [id], onDelete: SetNull)
+  assignments     CaseAssignment[]
+  tasks           Task[]
+  documents       Document[]
+  appointments    Appointment[]
+  injuryDetails   InjuryCaseDetail?
+  intakeResponses IntakeResponse[]
+
+  @@index([tenantId, clientId])
+  @@map("matters")
+}
+
+model CaseAssignment {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  matterId       String   @map("matter_id") @db.Uuid
+  employeeId     String   @map("employee_id") @db.Uuid // Logical ref to user-service
+  assignmentRole String   @map("assignment_role") @db.VarChar(50)
+  status         String   @default("ACTIVE") @db.VarChar(50)
+  assignedAt     DateTime @default(now()) @map("assigned_at")
+  assignedBy     String?  @map("assigned_by") @db.Uuid
+
+  matter Matter @relation(fields: [matterId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, matterId])
+  @@map("case_assignments")
+}
+
+model Task {
+  clientVisible      Boolean      @default(false) @map("client_visible")
+  id                 String       @id @default(uuid()) @db.Uuid
+  tenantId           String       @map("tenant_id") @db.Uuid
+  matterId           String?      @map("matter_id") @db.Uuid
+  assignedToUserId   String?      @map("assigned_to_user_id") @db.Uuid // Logical ref to user-service
+  assignedEmployeeId String?      @map("assigned_employee_id") @db.Uuid // Logical ref to user-service
+  title              String       @db.VarChar(255)
+  description        String?
+  priority           TaskPriority @default(MED)
+  status             TaskStatus   @default(OPEN)
+  dueDate            DateTime?    @map("due_date")
+  createdAt          DateTime     @default(now()) @map("created_at")
+
+  matter Matter? @relation(fields: [matterId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, matterId])
+  @@map("tasks")
+}
+
+model Document {
+  id                    String         @id @default(uuid()) @db.Uuid
+  tenantId              String         @map("tenant_id") @db.Uuid
+  matterId              String?        @map("matter_id") @db.Uuid
+  clientId              String?        @map("client_id") @db.Uuid // Logical ref to user-service
+  fileName              String         @map("file_name") @db.VarChar(255)
+  fileUrl               String         @map("file_url")
+  mimeType              String?        @map("mime_type") @db.VarChar(100)
+  documentType          String         @map("document_type") @db.VarChar(64)
+  documentTypeOtherText String?        @map("document_type_other_text") @db.VarChar(255)
+  status                DocumentStatus @default(PENDING)
+  staffComment          String?        @map("staff_comment")
+  uploadedBy            UploadedBy     @default(CLIENT) @map("uploaded_by")
+  createdAt             DateTime       @default(now()) @map("created_at")
+
+  matter Matter? @relation(fields: [matterId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, matterId])
+  @@map("documents")
+}
+
+model Appointment {
+  bookingIntentId  String?           @unique @map("booking_intent_id")
+  id               String            @id @default(uuid()) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  clientId         String?           @map("client_id") @db.Uuid // Logical ref to user-service
+  matterId         String?           @map("matter_id") @db.Uuid
+  leadId           String?           @map("lead_id") @db.Uuid
+  invoiceId        String?           @map("invoice_id") @db.Uuid // Logical ref to billing-service
+  paymentId        String?           @map("payment_id") @db.Uuid // Logical ref to billing-service
+  applicationType  LeadCaseType      @map("application_type")
+  appointmentType  AppointmentType   @map("appointment_type")
+  dateTime         DateTime          @map("date_time")
+  referenceNumber  String?           @unique @map("reference_number")
+  consultationType String            @default("VIDEO") @map("consultation_type")
+  consultationFee  Decimal           @default(0) @map("consultation_fee") @db.Decimal(10, 2)
+  paymentStatus    String            @default("UNPAID") @map("payment_status")
+  meetingLink      String?           @map("meeting_link")
+  bookingDetails   Json?             @map("booking_details")
+  proposedDateTime DateTime?         @map("proposed_date_time")
+  proposedBy       String?           @map("proposed_by")
+  rescheduleCount  Int               @default(0) @map("reschedule_count")
+  reminderSentAt   DateTime?         @map("reminder_sent_at")
+  status           AppointmentStatus @default(BOOKED)
+  clientNote       String?           @map("client_note")
+  uscisFormCode    String?           @map("uscis_form_code") @db.VarChar(50)
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  matter Matter? @relation(fields: [matterId], references: [id], onDelete: Cascade)
+  lead   Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, dateTime])
+  @@map("appointments")
+}
+
+model InjuryCaseDetail {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @map("tenant_id") @db.Uuid
+  matterId         String         @unique @map("matter_id") @db.Uuid
+  injuryCategory   InjuryCategory @map("injury_category")
+  accidentDate     DateTime?      @map("accident_date") @db.Date
+  location         String?        @db.VarChar(255)
+  insuranceCompany String?        @map("insurance_company") @db.VarChar(255)
+  employerName     String?        @map("employer_name") @db.VarChar(255)
+  medicalProvider  String?        @map("medical_provider") @db.VarChar(255)
+  injurySummary    String?        @map("injury_summary")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  matter Matter @relation(fields: [matterId], references: [id], onDelete: Cascade)
+
+  @@map("injury_case_details")
+}
+
+model IntakeResponse {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  matterId  String?  @map("matter_id") @db.Uuid
+  clientId  String?  @map("client_id") @db.Uuid // Logical ref to user-service
+  stepKey   String   @map("step_key") @db.VarChar(100)
+  responses Json?
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  matter Matter? @relation(fields: [matterId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, matterId])
+  @@map("intake_responses")
+}
+
+model USCISForm {
+  id                    String    @id @default(uuid()) @db.Uuid
+  code                  String    @unique @db.VarChar(50)
+  name                  String    @db.VarChar(255)
+  fee                   String?   @default("$0") @db.VarChar(50)
+  editionDate           String?   @default("Ed. 2025") @map("edition_date") @db.VarChar(100)
+  lastCheckedAt         DateTime? @map("last_checked_at")
+  description           String?
+  instructionsUrl       String?   @map("instructions_url")
+  pdfUrl                String?   @map("pdf_url")
+  filingFeeUrl          String?   @map("filing_fee_url")
+  onlineFilingAvailable Boolean   @default(false) @map("online_filing_available")
+  relatedCaseTypes      Json?     @map("related_case_types")
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  @@map("uscis_forms")
+}
+
+model OutboxEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  eventType String   @map("event_type") @db.VarChar(100)
+  tenantId  String?  @map("tenant_id") @db.Uuid
+  payload   Json
+  published Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([published, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  eventId     String   @id @map("event_id") @db.Uuid
+  processedAt DateTime @default(now()) @map("processed_at")
+
+  @@map("processed_events")
+}

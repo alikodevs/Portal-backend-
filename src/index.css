@@ -1,0 +1,707 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Space+Grotesk:wght@300..700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* US Lawyers ERP - Premium Legal Design System with Vibrant Colors */
+
+
+@layer base {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  :root {
+    /* Vibrant Navy-Gold-Teal Professional Palette */
+    --background: 220 20% 97%;
+    --foreground: 222 47% 8%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+
+    /* Rich Deep Navy Primary */
+    --primary: 225 50% 18%;
+    --primary-foreground: 45 100% 96%;
+
+    /* Cool Gray Secondary */
+    --secondary: 220 20% 95%;
+    --secondary-foreground: 222 47% 15%;
+
+    /* Muted Tones */
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 46%;
+
+    /* Vibrant Gold Accent */
+    --accent: 40 95% 52%;
+    --accent-foreground: 222 47% 8%;
+
+    /* Teal Highlight */
+    --highlight: 175 80% 40%;
+    --highlight-foreground: 0 0% 100%;
+
+    /* Purple Accent */
+    --purple: 270 70% 55%;
+    --purple-foreground: 0 0% 100%;
+
+    /* Status Colors - More Vibrant */
+    --destructive: 0 90% 55%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 155 75% 42%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 95% 55%;
+    --warning-foreground: 0 0% 100%;
+
+    --info: 210 100% 55%;
+    --info-foreground: 0 0% 100%;
+
+    /* Borders & Inputs */
+    --border: 220 15% 88%;
+    --input: 220 13% 91%;
+    --ring: 40 95% 52%;
+
+    --radius: 0.75rem;
+
+    /* Sidebar - Bright on Light Mode */
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 222 47% 12%;
+    --sidebar-primary: 38 92% 50%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 219 28% 92%;
+    --sidebar-accent-foreground: 38 92% 40%;
+    --sidebar-border: 219 25% 88%;
+    --sidebar-ring: 38 92% 50%;
+
+    /* Premium Gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(225 55% 12%) 0%, hsl(225 50% 22%) 100%);
+    --gradient-accent: linear-gradient(135deg, hsl(40 95% 52%) 0%, hsl(30 100% 60%) 100%);
+    --gradient-hero: linear-gradient(145deg, hsl(225 60% 6%) 0%, hsl(225 50% 15%) 40%, hsl(270 40% 20%) 100%);
+    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(220 20% 98%) 100%);
+    --gradient-futuristic: linear-gradient(135deg, hsl(225 60% 6%) 0%, hsl(270 50% 12%) 50%, hsl(225 50% 18%) 100%);
+    --gradient-glow: radial-gradient(ellipse at center, hsl(40 95% 52% / 0.2) 0%, transparent 70%);
+    --gradient-rainbow: linear-gradient(135deg, hsl(40 95% 55%) 0%, hsl(175 80% 45%) 50%, hsl(270 70% 55%) 100%);
+    --gradient-vibrant: linear-gradient(135deg, hsl(225 55% 15%) 0%, hsl(270 60% 25%) 50%, hsl(330 70% 35%) 100%);
+    --gradient-teal: linear-gradient(135deg, hsl(175 80% 40%) 0%, hsl(190 85% 50%) 100%);
+    
+    /* Rich Shadows */
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    --shadow-xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+    --shadow-2xl: 0 35px 60px -15px rgb(0 0 0 / 0.3);
+    --shadow-gold: 0 8px 30px -4px hsl(40 95% 52% / 0.35);
+    --shadow-navy: 0 8px 30px -4px hsl(225 50% 15% / 0.25);
+    --shadow-glow: 0 0 60px hsl(40 95% 52% / 0.3);
+    --shadow-neon: 0 0 30px hsl(40 95% 52% / 0.5), 0 0 60px hsl(40 95% 52% / 0.25);
+    --shadow-teal: 0 8px 30px -4px hsl(175 80% 40% / 0.35);
+    --shadow-purple: 0 8px 30px -4px hsl(270 70% 55% / 0.35);
+    --shadow-colorful: 0 20px 40px -10px hsl(40 95% 52% / 0.2), 0 10px 20px -5px hsl(270 70% 55% / 0.15);
+
+    /* Chart Colors - More Vibrant */
+    --chart-1: 225 50% 18%;
+    --chart-2: 40 95% 52%;
+    --chart-3: 155 75% 42%;
+    --chart-4: 210 100% 55%;
+    --chart-5: 270 70% 55%;
+  }
+
+  .dark {
+    --background: 225 60% 4%;
+    --foreground: 220 14% 96%;
+
+    --card: 225 55% 8%;
+    --card-foreground: 220 14% 96%;
+
+    --popover: 225 55% 8%;
+    --popover-foreground: 220 14% 96%;
+
+    --primary: 40 95% 55%;
+    --primary-foreground: 225 55% 8%;
+
+    --secondary: 225 50% 15%;
+    --secondary-foreground: 220 14% 96%;
+
+    --muted: 225 50% 15%;
+    --muted-foreground: 220 9% 65%;
+
+    --accent: 40 95% 58%;
+    --accent-foreground: 225 55% 8%;
+
+    --highlight: 175 85% 45%;
+    --highlight-foreground: 225 55% 8%;
+
+    --purple: 270 75% 60%;
+    --purple-foreground: 225 55% 8%;
+
+    --destructive: 0 70% 55%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 225 50% 18%;
+    --input: 225 50% 18%;
+    --ring: 40 95% 58%;
+
+    --sidebar-background: 225 60% 4%;
+    --sidebar-foreground: 220 14% 96%;
+    --sidebar-primary: 40 95% 58%;
+    --sidebar-primary-foreground: 225 55% 8%;
+    --sidebar-accent: 225 50% 12%;
+    --sidebar-accent-foreground: 220 14% 96%;
+    --sidebar-border: 225 50% 15%;
+    --sidebar-ring: 40 95% 58%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display font-semibold tracking-tight;
+  }
+}
+
+@layer components {
+  /* Hero Section Styles */
+  .hero-gradient {
+    background: var(--gradient-hero);
+  }
+
+  .card-gradient {
+    background: var(--gradient-card);
+  }
+
+  /* Gold Accent Elements */
+  .accent-gradient {
+    background: var(--gradient-accent);
+  }
+
+  .accent-border {
+    border-color: hsl(var(--accent));
+  }
+
+  .accent-glow {
+    box-shadow: var(--shadow-gold);
+  }
+
+  /* Navy Elements */
+  .navy-shadow {
+    box-shadow: var(--shadow-navy);
+  }
+
+  /* Status Badges - More Vibrant */
+  .status-pending {
+    @apply bg-warning/15 text-warning border-warning/30 font-medium;
+  }
+
+  .status-approved {
+    @apply bg-success/15 text-success border-success/30 font-medium;
+  }
+
+  .status-revision {
+    @apply bg-destructive/15 text-destructive border-destructive/30 font-medium;
+  }
+
+  .status-info {
+    @apply bg-info/15 text-info border-info/30 font-medium;
+  }
+
+  /* Timeline Styles - Enhanced */
+  .timeline-dot {
+    @apply w-4 h-4 rounded-full bg-accent shadow-gold;
+  }
+
+  .timeline-line {
+    @apply w-0.5 bg-gradient-to-b from-accent/50 to-border;
+  }
+
+  .timeline-dot-active {
+    @apply bg-accent ring-4 ring-accent/30 animate-pulse;
+  }
+
+  .timeline-dot-complete {
+    @apply bg-success shadow-teal;
+  }
+
+  .timeline-dot-pending {
+    @apply bg-muted-foreground/30;
+  }
+
+  /* Stepper Styles - Premium */
+  .stepper-active {
+    @apply bg-gradient-to-r from-accent to-warning text-accent-foreground font-semibold shadow-gold;
+  }
+
+  .stepper-complete {
+    @apply bg-gradient-to-r from-success to-highlight text-success-foreground shadow-teal;
+  }
+
+  .stepper-pending {
+    @apply bg-muted text-muted-foreground;
+  }
+
+  /* Glass Effect - Enhanced */
+  .glass {
+    @apply bg-white/85 backdrop-blur-xl border border-white/30 shadow-xl;
+  }
+
+  .glass-dark {
+    @apply bg-primary/85 backdrop-blur-xl border border-white/15 shadow-2xl;
+  }
+
+  .glass-card {
+    @apply bg-white/15 backdrop-blur-2xl border border-white/25 shadow-2xl;
+  }
+
+  .glass-futuristic {
+    @apply bg-gradient-to-br from-white/15 to-white/5 backdrop-blur-2xl border border-white/15;
+    box-shadow: 
+      inset 0 1px 1px rgba(255,255,255,0.15),
+      0 25px 60px -15px rgba(0,0,0,0.4);
+  }
+
+  .glass-vibrant {
+    @apply bg-gradient-to-br from-accent/10 via-purple/5 to-highlight/10 backdrop-blur-2xl border border-accent/20;
+    box-shadow: var(--shadow-colorful);
+  }
+
+  /* Sidebar Navigation */
+  .nav-link-active {
+    @apply bg-gradient-to-r from-sidebar-accent to-sidebar-accent/80 text-sidebar-primary border-l-4 border-sidebar-primary;
+  }
+
+  /* Practice Area Cards - Enhanced */
+  .practice-card {
+    @apply relative overflow-hidden rounded-3xl border-2 border-border/30 bg-card/90 backdrop-blur-sm p-8 transition-all duration-500;
+  }
+
+  .practice-card::before {
+    content: '';
+    @apply absolute inset-0 opacity-0 transition-opacity duration-500;
+    background: var(--gradient-rainbow);
+  }
+
+  .practice-card:hover {
+    @apply border-accent/60 shadow-2xl;
+    box-shadow: var(--shadow-colorful);
+    transform: translateY(-12px) scale(1.02);
+  }
+
+  .practice-card:hover::before {
+    @apply opacity-10;
+  }
+
+  /* Futuristic Elements - Enhanced */
+  .neon-border {
+    @apply border-2 border-accent/60;
+    box-shadow: 
+      0 0 20px hsl(40 95% 52% / 0.4),
+      inset 0 0 20px hsl(40 95% 52% / 0.1);
+  }
+
+  .neon-border-teal {
+    @apply border-2 border-highlight/60;
+    box-shadow: 
+      0 0 20px hsl(175 80% 40% / 0.4),
+      inset 0 0 20px hsl(175 80% 40% / 0.1);
+  }
+
+  .neon-border-purple {
+    @apply border-2 border-purple/60;
+    box-shadow: 
+      0 0 20px hsl(270 70% 55% / 0.4),
+      inset 0 0 20px hsl(270 70% 55% / 0.1);
+  }
+
+  .floating {
+    animation: float 6s ease-in-out infinite;
+  }
+
+  .glow-text {
+    text-shadow: 0 0 30px hsl(40 95% 52% / 0.6), 0 0 60px hsl(40 95% 52% / 0.3);
+  }
+
+  .glow-text-teal {
+    text-shadow: 0 0 30px hsl(175 80% 40% / 0.6), 0 0 60px hsl(175 80% 40% / 0.3);
+  }
+
+  .glow-text-purple {
+    text-shadow: 0 0 30px hsl(270 70% 55% / 0.6), 0 0 60px hsl(270 70% 55% / 0.3);
+  }
+
+  .shimmer {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      hsl(40 95% 52% / 0.15) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 2s infinite;
+  }
+
+  .gradient-border {
+    position: relative;
+  }
+
+  .gradient-border::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 3px;
+    background: linear-gradient(135deg, hsl(40 95% 52%), hsl(175 80% 40%), hsl(270 70% 55%));
+    border-radius: inherit;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    -webkit-mask-composite: xor;
+  }
+
+  .gradient-border-animated::before {
+    background: linear-gradient(135deg, hsl(40 95% 52%), hsl(175 80% 40%), hsl(270 70% 55%), hsl(40 95% 52%));
+    background-size: 300% 300%;
+    animation: gradient-rotate 3s ease infinite;
+  }
+
+  /* Interactive Cards */
+  .interactive-card {
+    @apply relative overflow-hidden rounded-2xl bg-card border-2 border-transparent transition-all duration-500;
+  }
+
+  .interactive-card:hover {
+    @apply border-accent/40 shadow-2xl;
+    transform: translateY(-8px);
+  }
+
+  .interactive-card::after {
+    content: '';
+    @apply absolute inset-0 opacity-0 transition-opacity duration-500 pointer-events-none;
+    background: radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), hsl(40 95% 52% / 0.15), transparent 50%);
+  }
+
+  .interactive-card:hover::after {
+    @apply opacity-100;
+  }
+
+  /* Colorful Badge */
+  .badge-gradient {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-full font-medium text-sm;
+    background: var(--gradient-rainbow);
+    color: hsl(var(--primary));
+  }
+
+  /* Premium Button Styles */
+  .btn-premium {
+    @apply relative overflow-hidden font-semibold transition-all duration-300;
+    background: var(--gradient-accent);
+    box-shadow: var(--shadow-gold);
+  }
+
+  .btn-premium:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-neon);
+  }
+
+  .btn-premium::before {
+    content: '';
+    @apply absolute inset-0 opacity-0 transition-opacity duration-300;
+    background: linear-gradient(135deg, transparent 0%, rgba(255,255,255,0.3) 50%, transparent 100%);
+  }
+
+  .btn-premium:hover::before {
+    @apply opacity-100;
+  }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-20px); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes gradient-rotate {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 20px hsl(40 95% 52% / 0.3); }
+  50% { box-shadow: 0 0 40px hsl(40 95% 52% / 0.6); }
+}
+
+@keyframes color-shift {
+  0% { filter: hue-rotate(0deg); }
+  100% { filter: hue-rotate(360deg); }
+}
+
+@layer utilities {
+  /* Text Gradient - Enhanced */
+  .text-gradient {
+    @apply bg-clip-text text-transparent;
+    background-image: var(--gradient-accent);
+  }
+
+  .text-gradient-rainbow {
+    @apply bg-clip-text text-transparent;
+    background-image: var(--gradient-rainbow);
+  }
+
+  .text-gradient-vibrant {
+    @apply bg-clip-text text-transparent;
+    background-image: var(--gradient-vibrant);
+  }
+
+  /* Animate Utilities */
+  .animate-fade-in {
+    animation: fadeIn 0.5s ease-out forwards;
+  }
+
+  .animate-slide-up {
+    animation: slideUp 0.5s ease-out forwards;
+  }
+
+  .animate-slide-in-right {
+    animation: slideInRight 0.5s ease-out forwards;
+  }
+
+  .animate-scale-in {
+    animation: scaleIn 0.3s ease-out forwards;
+  }
+
+  .animate-pulse-slow {
+    animation: pulse 3s infinite;
+  }
+
+  .animate-pulse-glow {
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  .animate-color-shift {
+    animation: color-shift 8s linear infinite;
+  }
+
+  .animate-gradient {
+    animation: gradient-rotate 3s ease infinite;
+    background-size: 200% 200%;
+  }
+
+  /* Hover Effects */
+  .hover-lift {
+    @apply transition-all duration-300;
+  }
+
+  .hover-lift:hover {
+    transform: translateY(-8px);
+    box-shadow: var(--shadow-colorful);
+  }
+
+  .hover-glow {
+    @apply transition-all duration-300;
+  }
+
+  .hover-glow:hover {
+    box-shadow: var(--shadow-glow);
+  }
+
+  .hover-scale {
+    @apply transition-transform duration-300;
+  }
+
+  .hover-scale:hover {
+    transform: scale(1.05);
+  }
+
+  /* Stagger Children Animation */
+  .stagger-children > * {
+    @apply opacity-0 animate-slide-up;
+  }
+
+  .stagger-children > *:nth-child(1) { animation-delay: 0ms; }
+  .stagger-children > *:nth-child(2) { animation-delay: 100ms; }
+  .stagger-children > *:nth-child(3) { animation-delay: 200ms; }
+  .stagger-children > *:nth-child(4) { animation-delay: 300ms; }
+  .stagger-children > *:nth-child(5) { animation-delay: 400ms; }
+  .stagger-children > *:nth-child(6) { animation-delay: 500ms; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Custom Scrollbar - Premium */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-muted rounded-full;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-gradient-to-b from-accent/50 to-accent/30 rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-gradient-to-b from-accent/70 to-accent/50;
+}
+
+
+/* ------------------------------------------------------------------ */
+/*  Staff & Admin Redesign Tokens (strictly scoped to body.otn-admin)  */
+/* ------------------------------------------------------------------ */
+body.otn-admin {
+  --background: 220 53% 97%;
+  --foreground: 221 55% 13%;
+  --card: 0 0% 100%;
+  --card-foreground: 221 55% 13%;
+  --raised: 223 78% 98%;
+  --raised-foreground: 221 55% 13%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 221 55% 13%;
+  --primary: 38 92% 50%;
+  --primary-foreground: 221 55% 13%;
+  --secondary: 220 40% 95%;
+  --secondary-foreground: 221 55% 13%;
+  --muted: 220 30% 93%;
+  --muted-foreground: 220 22% 45%;
+  --accent: 38 92% 50%;
+  --accent-foreground: 221 55% 13%;
+  --highlight: 199 89% 48%;
+  --highlight-foreground: 0 0% 100%;
+  --purple: 270 70% 55%;
+  --purple-foreground: 0 0% 100%;
+  --destructive: 350 89% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 155 75% 42%;
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 50%;
+  --warning-foreground: 221 55% 13%;
+  --info: 199 89% 48%;
+  --info-foreground: 0 0% 100%;
+  --border: 219 41% 92%;
+  --input: 219 41% 90%;
+  --ring: 38 92% 50%;
+  --radius: 0.75rem;
+
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 222 47% 12%;
+  --sidebar-primary: 38 92% 50%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 219 28% 92%;
+  --sidebar-accent-foreground: 38 92% 40%;
+  --sidebar-border: 219 25% 88%;
+  --sidebar-ring: 38 92% 50%;
+
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+body.otn-admin.dark,
+html.dark body.otn-admin {
+  --background: 222 53% 10%;
+  --foreground: 218 73% 97%;
+  --card: 222 50% 14%;
+  --card-foreground: 218 73% 97%;
+  --raised: 222 48% 20%;
+  --raised-foreground: 218 73% 97%;
+  --popover: 222 50% 14%;
+  --popover-foreground: 218 73% 97%;
+  --primary: 38 92% 50%;
+  --primary-foreground: 221 55% 13%;
+  --secondary: 222 48% 20%;
+  --secondary-foreground: 218 73% 97%;
+  --muted: 222 42% 18%;
+  --muted-foreground: 219 25% 65%;
+  --accent: 38 92% 50%;
+  --accent-foreground: 221 55% 13%;
+  --highlight: 199 89% 56%;
+  --highlight-foreground: 0 0% 100%;
+  --purple: 270 70% 65%;
+  --purple-foreground: 0 0% 100%;
+  --destructive: 350 89% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 155 75% 45%;
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 50%;
+  --warning-foreground: 221 55% 13%;
+  --info: 199 89% 56%;
+  --info-foreground: 0 0% 100%;
+  --border: 222 38% 22%;
+  --input: 222 38% 22%;
+  --ring: 38 92% 50%;
+  --radius: 0.75rem;
+
+  --sidebar-background: 222 60% 7%;
+  --sidebar-foreground: 218 73% 97%;
+  --sidebar-primary: 38 92% 50%;
+  --sidebar-primary-foreground: 221 55% 13%;
+  --sidebar-accent: 222 48% 18%;
+  --sidebar-accent-foreground: 38 92% 50%;
+  --sidebar-border: 222 38% 18%;
+  --sidebar-ring: 38 92% 50%;
+
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+body.otn-admin .font-display,
+body.otn-admin h1,
+body.otn-admin h2,
+body.otn-admin h3 {
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+}

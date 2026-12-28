@@ -1,0 +1,135 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/@prisma/client/billing"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL_BILLING")
+}
+
+enum InvoiceStatus {
+  DUE
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum PaymentStatus {
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+model PaymentPlan {
+  id                    String    @id @default(uuid()) @db.Uuid
+  tenantId              String    @map("tenant_id") @db.Uuid
+  clientId              String    @map("client_id") @db.Uuid // Logical ref to user-service
+  matterId              String?   @map("matter_id") @db.Uuid // Logical ref to practice-service
+  totalAmount           Decimal   @map("total_amount") @db.Decimal(10, 2)
+  downPaymentAmount     Decimal   @default(0.00) @map("down_payment_amount") @db.Decimal(10, 2)
+  monthlyAmount         Decimal   @map("monthly_amount") @db.Decimal(10, 2)
+  numberOfMonths        Int       @map("number_of_months")
+  billingDayOfMonth     Int       @default(1) @map("billing_day_of_month")
+  billingStartDate      DateTime  @map("billing_start_date") @db.Date
+  endDate               DateTime? @map("end_date") @db.Date
+  autoChargeEnabled     Boolean   @default(false) @map("auto_charge_enabled")
+  lateFeeEnabled        Boolean   @default(false) @map("late_fee_enabled")
+  lateFeeAmount         Decimal?  @map("late_fee_amount") @db.Decimal(10, 2)
+  status                String    @default("ACTIVE") @db.VarChar(50)
+  reminderSchedule      Json?     @map("reminder_schedule")
+  stripeCustomerId      String?   @map("stripe_customer_id") @db.VarChar(255)
+  stripePaymentMethodId String?   @map("stripe_payment_method_id") @db.VarChar(255)
+  notes                 String?
+  createdBy             String?   @map("created_by") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  invoices Invoice[]
+  payments Payment[]
+
+  @@index([tenantId, clientId])
+  @@map("payment_plans")
+}
+
+model Invoice {
+  id                      String        @id @default(uuid()) @db.Uuid
+  tenantId                String        @map("tenant_id") @db.Uuid
+  clientId                String?       @map("client_id") @db.Uuid // Logical ref to user-service
+  matterId                String?       @map("matter_id") @db.Uuid // Logical ref to practice-service
+  paymentPlanId           String?       @map("payment_plan_id") @db.Uuid
+  invoiceNumber           String?       @map("invoice_number") @db.VarChar(100)
+  amount                  Decimal       @db.Decimal(10, 2)
+  currency                String        @default("USD") @db.VarChar(10)
+  status                  InvoiceStatus @default(DUE)
+  dueDate                 DateTime?     @map("due_date")
+  paidAt                  DateTime?     @map("paid_at")
+  lineItems               Json?         @map("line_items")
+  stripeInvoiceId         String?       @map("stripe_invoice_id") @db.VarChar(255)
+  stripeCheckoutSessionId String?       @map("stripe_checkout_session_id") @db.VarChar(255)
+  createdAt               DateTime      @default(now()) @map("created_at")
+
+  paymentPlan PaymentPlan?      @relation(fields: [paymentPlanId], references: [id], onDelete: SetNull)
+  payments    Payment[]
+  reminders   PaymentReminder[]
+
+  @@index([tenantId, status, dueDate])
+  @@map("invoices")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  tenantId          String        @map("tenant_id") @db.Uuid
+  invoiceId         String        @map("invoice_id") @db.Uuid
+  paymentPlanId     String?       @map("payment_plan_id") @db.Uuid
+  amount            Decimal       @db.Decimal(10, 2)
+  status            PaymentStatus @default(SUCCESS)
+  provider          String?       @db.VarChar(50)
+  providerPaymentId String?       @map("provider_payment_id") @db.VarChar(255)
+  failureReason     String?       @map("failure_reason")
+  paidAt            DateTime      @default(now()) @map("paid_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  invoice     Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  paymentPlan PaymentPlan? @relation(fields: [paymentPlanId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, invoiceId])
+  @@map("payments")
+}
+
+model PaymentReminder {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  clientId        String    @map("client_id") @db.Uuid // Logical ref to user-service
+  invoiceId       String    @map("invoice_id") @db.Uuid
+  reminderType    String    @map("reminder_type") @db.VarChar(50)
+  scheduledDate   DateTime  @map("scheduled_date")
+  sentAt          DateTime? @map("sent_at")
+  status          String    @default("PENDING") @db.VarChar(50)
+  messageTemplate String?   @map("message_template")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, scheduledDate])
+  @@map("payment_reminders")
+}
+
+model OutboxEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  eventType String   @map("event_type") @db.VarChar(100)
+  tenantId  String?  @map("tenant_id") @db.Uuid
+  payload   Json
+  published Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([published, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  eventId     String   @id @map("event_id") @db.VarChar(255)
+  processedAt DateTime @default(now()) @map("processed_at")
+
+  @@map("processed_events")
+}

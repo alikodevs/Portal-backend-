@@ -1,0 +1,38 @@
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "rootDir": ".",
+    "sourceMap": true,
+    "declaration": false,
+    "moduleResolution": "node",
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "importHelpers": true,
+    "target": "ES2022",
+    "module": "commonjs",
+    "lib": ["ES2022"],
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "skipLibCheck": true,
+    "skipDefaultLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@workspace/config": ["libs/config/src/index.ts"],
+      "@workspace/common": ["libs/common/src/index.ts"],
+      "@workspace/logger": ["libs/logger/src/index.ts"],
+      "@workspace/database": ["libs/database/src/index.ts"],
+      "@workspace/event-bus": ["libs/event-bus/src/index.ts"],
+      "@workspace/auth": ["libs/auth/src/index.ts"],
+      "@workspace/cache": ["libs/cache/src/index.ts"],
+      "@workspace/storage": ["libs/storage/src/index.ts"],
+      "@workspace/websocket": ["libs/websocket/src/index.ts"],
+      "@workspace/scheduler": ["libs/scheduler/src/index.ts"],
+      "@workspace/contracts": ["libs/contracts/src/index.ts"],
+      "@prisma/client/user": ["node_modules/@prisma/client/user"],
+      "@prisma/client/practice": ["node_modules/@prisma/client/practice"],
+      "@prisma/client/communication": ["node_modules/@prisma/client/communication"],
+      "@prisma/client/billing": ["node_modules/@prisma/client/billing"]
+    }
+  },
+  "exclude": ["node_modules", "tmp", "dist"]
+}

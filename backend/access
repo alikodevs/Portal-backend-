@@ -1,0 +1,10 @@
+Options -Indexes
+
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
+PassengerAppRoot "/home/alikohop/serawitlawbackend.alikohub.com"
+PassengerBaseURI "/"
+PassengerNodejs "/home/alikohop/nodevenv/serawitlawbackend.alikohub.com/22/bin/node"
+PassengerAppType node
+PassengerStartupFile passenger.cjs
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END
+

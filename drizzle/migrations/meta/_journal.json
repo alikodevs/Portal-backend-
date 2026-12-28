@@ -1,0 +1,111 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1793699536711,
+      "tag": "0000_protect_staff_membership_and_public_signup",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793699574491,
+      "tag": "0001_restrict_protected_membership_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793700238414,
+      "tag": "0002_client_action_center",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793703056572,
+      "tag": "0003_require_verified_staff_for_business_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793703234820,
+      "tag": "0004_firm_permissions_and_staff_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793703260726,
+      "tag": "0005_secure_staff_invitation_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793703290485,
+      "tag": "0006_apply_module_permissions_and_ethical_walls",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793703342770,
+      "tag": "0007_firm_member_directory_and_document_walls",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793703437651,
+      "tag": "0008_restrict_direct_invitation_and_role_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793703477713,
+      "tag": "0009_enforce_staff_permissions_per_action",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793703735917,
+      "tag": "0010_shared_firm_configuration_and_case_workspaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793703885771,
+      "tag": "0011_protected_trust_ledger_and_atomic_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793704053529,
+      "tag": "0012_correct_polymorphic_suite_validation",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793704094138,
+      "tag": "0013_persistent_notifications_and_client_intake",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793704157748,
+      "tag": "0014_enforce_explicit_firm_configuration_and_document_ownership",
+      "breakpoints": true
+    }
+  ]
+}

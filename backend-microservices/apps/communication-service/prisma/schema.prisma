@@ -1,0 +1,90 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/@prisma/client/communication"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL_COMMUNICATION")
+}
+
+enum SenderType {
+  CLIENT
+  STAFF
+}
+
+enum RecipientType {
+  CLIENT
+  STAFF
+}
+
+model MessageThread {
+  subject   String?  @db.VarChar(200)
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  clientId  String?  @map("client_id") @db.Uuid // Logical ref to user-service
+  matterId  String?  @map("matter_id") @db.Uuid // Logical ref to practice-service
+  createdAt DateTime @default(now()) @map("created_at")
+
+  messages Message[]
+
+  @@index([tenantId, clientId])
+  @@map("message_threads")
+}
+
+model Message {
+  id            String     @id @default(uuid()) @db.Uuid
+  tenantId      String     @map("tenant_id") @db.Uuid
+  threadId      String     @map("thread_id") @db.Uuid
+  senderId      String     @map("sender_id") @db.Uuid
+  senderType    SenderType @map("sender_type")
+  text          String
+  attachmentUrl String?    @map("attachment_url")
+  readAt        DateTime?  @map("read_at")
+  createdAt     DateTime   @default(now()) @map("created_at")
+
+  thread MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, threadId])
+  @@map("messages")
+}
+
+model Notification {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  recipientType RecipientType @default(CLIENT) @map("recipient_type")
+  recipientId   String?       @map("recipient_id") @db.Uuid
+  type          String        @default("status") @db.VarChar(64)
+  title         String        @db.VarChar(255)
+  description   String?
+  link          String?
+  readAt        DateTime?     @map("read_at")
+  metadata      Json?
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  @@index([tenantId, recipientType, recipientId, readAt])
+  @@map("notifications")
+}
+
+model DeviceToken {
+  id        String        @id @default(uuid()) @db.Uuid
+  tenantId  String        @map("tenant_id") @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  userType  RecipientType @default(CLIENT) @map("user_type")
+  token     String        @db.VarChar(512)
+  platform  String        @default("web") @db.VarChar(32)
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  @@unique([tenantId, token])
+  @@index([tenantId, userId, active])
+  @@map("device_tokens")
+}
+
+model ProcessedEvent {
+  eventId     String   @id @map("event_id") @db.Uuid
+  processedAt DateTime @default(now()) @map("processed_at")
+
+  @@map("processed_events")
+}

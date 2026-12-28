@@ -1,0 +1,133 @@
+x-service-dependencies: &service-dependencies
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_started
+  rabbitmq:
+    condition: service_started
+
+x-service-health: &service-health
+  interval: 5s
+  timeout: 3s
+  retries: 10
+  start_period: 15s
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_MULTIPLE_DATABASES: user_db,practice_db,communication_db,billing_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    volumes:
+      - redis_data:/data
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    restart: always
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+  user-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: user-service
+    volumes:
+      - user_uploads:/app/uploads
+    restart: always
+    env_file: .env
+    depends_on: *service-dependencies
+    healthcheck:
+      <<: *service-health
+      test: ["CMD-SHELL", "nc -z -w 2 127.0.0.1 \"$${USER_SERVICE_PORT:-3001}\""]
+
+  practice-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: practice-service
+    volumes:
+      - practice_uploads:/app/uploads
+    environment:
+      USER_SERVICE_URL: http://user-service:3001
+      BILLING_SERVICE_URL: http://billing-service:3004
+    restart: always
+    env_file: .env
+    depends_on: *service-dependencies
+    healthcheck:
+      <<: *service-health
+      test: ["CMD-SHELL", "nc -z -w 2 127.0.0.1 \"$${PRACTICE_SERVICE_PORT:-3002}\""]
+
+  communication-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: communication-service
+    volumes:
+      - communication_uploads:/app/uploads
+    environment:
+      USER_SERVICE_URL: http://user-service:3001
+    restart: always
+    env_file: .env
+    depends_on: *service-dependencies
+    healthcheck:
+      <<: *service-health
+      test: ["CMD-SHELL", "nc -z -w 2 127.0.0.1 \"$${COMMUNICATION_SERVICE_PORT:-3003}\""]
+
+  billing-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: billing-service
+    environment:
+      PRACTICE_SERVICE_URL: http://practice-service:3002
+      USER_SERVICE_URL: http://user-service:3001
+    restart: always
+    env_file: .env
+    depends_on: *service-dependencies
+    healthcheck:
+      <<: *service-health
+      test: ["CMD-SHELL", "nc -z -w 2 127.0.0.1 \"$${BILLING_SERVICE_PORT:-3004}\""]
+
+  api-gateway:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: api-gateway
+    restart: always
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      USER_SERVICE_URL: http://user-service:3001
+      PRACTICE_SERVICE_URL: http://practice-service:3002
+      COMMUNICATION_SERVICE_URL: http://communication-service:3003
+      BILLING_SERVICE_URL: http://billing-service:3004
+    depends_on:
+      user-service: { condition: service_healthy }
+      practice-service: { condition: service_healthy }
+      communication-service: { condition: service_healthy }
+      billing-service: { condition: service_healthy }
+
+volumes:
+  user_uploads:
+  practice_uploads:
+  communication_uploads:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:

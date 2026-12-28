@@ -1,0 +1,50 @@
+{
+  "name": "serawitlaw-backend",
+  "version": "1.0.0",
+  "description": "Express.js REST API with MySQL & Sequelize modeled after Supabase schema",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "db:init": "node scripts/initDb.js",
+    "db:seed": "node scripts/seed.js",
+    "seed": "node scripts/seed.js",
+    "seed:matters": "node scripts/seed_all_practices.js",
+    "content:align-practices": "node scripts/align-practice-areas.js",
+    "cron:invoices": "node scripts/runInvoiceCron.js"
+  },
+  "keywords": [
+    "express",
+    "mysql",
+    "sequelize",
+    "supabase-model",
+    "law-firm-crm"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.10.0",
+    "multer": "^2.5.0",
+    "mysql2": "^3.12.0",
+    "node-cron": "^4.6.0",
+    "nodemailer": "^10.5.0",
+    "otplib": "^13.6.0",
+    "qrcode": "^1.5.4",
+    "sequelize": "^6.37.5",
+    "stripe": "^23.1.0",
+    "uuid": "^11.0.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}

@@ -1,0 +1,393 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PlatformRole {
+  PLATFORM_ADMIN
+  OWNER
+  ADMIN
+  SUPPORT
+  FINANCE
+  CONTENT
+  SALES
+}
+
+enum AffiliateStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum PayoutMode {
+  INSTANT_SPLIT
+  ADMIN_APPROVAL
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  PAID
+  REVERSED
+}
+
+enum SalesRegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model PlatformAdminUser {
+  id              String           @id @default(uuid()) @db.Uuid
+  email           String           @unique @db.VarChar(255)
+  passwordHash    String           @map("password_hash") @db.VarChar(255)
+  fullName        String           @map("full_name") @db.VarChar(255)
+  role            PlatformRole     @default(PLATFORM_ADMIN)
+  status          String           @default("ACTIVE")
+  version         Int              @default(0)
+  lastLoginAt     DateTime?
+  inviteHash      String?
+  inviteExpires   DateTime?
+  totpSecret      String?
+  totpEnabled     Boolean          @default(false)
+  assignedLeads   PlatformLead[]
+  assignedTickets PlatformTicket[]
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  affiliatePartner           AffiliatePartner?
+  reviewedSalesRegistrations SalesRegistration[] @relation("SalesRegistrationReviewer")
+
+  @@map("platform_admin_users")
+}
+
+model SalesRegistration {
+  id              String                  @id @default(uuid()) @db.Uuid
+  email           String                  @unique @db.VarChar(255)
+  fullName        String                  @map("full_name") @db.VarChar(255)
+  passwordHash    String                  @map("password_hash") @db.VarChar(255)
+  status          SalesRegistrationStatus @default(PENDING)
+  rejectionReason String?                 @map("rejection_reason") @db.VarChar(500)
+  reviewedAt      DateTime?               @map("reviewed_at")
+  reviewedById    String?                 @map("reviewed_by_id") @db.Uuid
+  reviewedBy      PlatformAdminUser?      @relation("SalesRegistrationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime                @default(now()) @map("created_at")
+
+  @@index([status, createdAt])
+  @@map("sales_registrations")
+}
+
+model PlatformFirm {
+  id               String         @id @default(uuid()) @db.Uuid
+  name             String         @db.VarChar(255)
+  slug             String         @unique @db.VarChar(100)
+  status           String         @default("ACTIVE") @db.VarChar(50)
+  stripeCustomerId String?        @unique @map("stripe_customer_id") @db.VarChar(255)
+  apiBaseUrl       String?        @map("api_base_url") @db.VarChar(512)
+  licenseKeyHash   String?        @unique @map("license_key_hash") @db.VarChar(128)
+  portalSyncedAt   DateTime?      @map("portal_synced_at")
+  portalError      String?        @map("portal_error")
+  ownerName        String?
+  ownerEmail       String?
+  phone            String?
+  website          String?
+  city             String?
+  state            String?
+  size             String?
+  notes            String?
+  founding         Boolean        @default(false)
+  practiceAreas    String[]       @default([])
+  tenantId         String?
+  appUrl           String?
+  trialEndsAt      DateTime?
+  leads            PlatformLead[]
+  createdAt        DateTime       @default(now()) @map("created_at")
+
+  subscriptions       PlatformSubscription[]
+  users               PlatformFirmUser[]
+  invoices            PlatformInvoice[]
+  tickets             PlatformTicket[]
+  syncLogs            SyncDeliveryLog[]
+  referralAttribution ReferralAttribution?
+  commissions         AffiliateCommission[]
+
+  @@map("platform_firms")
+}
+
+// Platform directory only. These rows never grant portal membership or sign-in access.
+model PlatformFirmUser {
+  id           String       @id @default(uuid()) @db.Uuid
+  firmId       String       @map("firm_id") @db.Uuid
+  name         String       @db.VarChar(255)
+  email        String       @db.VarChar(255)
+  role         String       @db.VarChar(32)
+  status       String       @db.VarChar(32)
+  barNumber    String?      @map("bar_number") @db.VarChar(64)
+  lastActiveAt DateTime?    @map("last_active_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  firm         PlatformFirm @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@unique([firmId, email])
+  @@index([createdAt, id])
+  @@map("platform_firm_users")
+}
+
+model PlatformPlan {
+  id                  String   @id @default(uuid()) @db.Uuid
+  key                 String   @unique @db.VarChar(64)
+  name                String   @db.VarChar(120)
+  monthlyPrice        Decimal  @map("monthly_price") @db.Decimal(10, 2)
+  yearlyPrice         Decimal? @db.Decimal(10, 2)
+  tagline             String   @default("")
+  highlight           Boolean  @default(false)
+  sortOrder           Int      @default(10)
+  minSeats            Int      @default(1)
+  maxSeats            Int?
+  comingSoon          Boolean  @default(false)
+  stripeProductId     String?
+  stripeYearlyPriceId String?
+  displayFeatures     String[] @default([])
+  stripePriceId       String?  @map("stripe_price_id") @db.VarChar(255)
+  billingInterval     String   @default("month") @map("billing_interval") @db.VarChar(20)
+  features            Json?
+  active              Boolean  @default(true)
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  subscriptions PlatformSubscription[]
+
+  @@map("platform_plans")
+}
+
+model PlatformSubscription {
+  id                   String    @id @default(uuid()) @db.Uuid
+  firmId               String    @map("firm_id") @db.Uuid
+  planId               String    @map("plan_id") @db.Uuid
+  status               String    @default("ACTIVE") @db.VarChar(50)
+  stripeSubscriptionId String?   @unique @map("stripe_subscription_id") @db.VarChar(255)
+  cancelAtPeriodEnd    Boolean   @default(false) @map("cancel_at_period_end")
+  currentPeriodEnd     DateTime? @map("current_period_end")
+  interval             String    @default("MONTH")
+  seats                Int       @default(1)
+  discountPercent      Float     @default(0)
+  discountEndsAt       DateTime?
+  unitPrice            Decimal?  @db.Decimal(10, 2)
+  canceledAt           DateTime?
+  createdAt            DateTime  @default(now()) @map("created_at")
+
+  firm PlatformFirm @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  plan PlatformPlan @relation(fields: [planId], references: [id])
+
+  @@map("platform_subscriptions")
+}
+
+model PlatformInvoice {
+  number          String?
+  dueDate         DateTime?
+  paidAt          DateTime?
+  stripeInvoiceId String?
+  id              String    @id @default(uuid()) @db.Uuid
+  firmId          String    @map("firm_id") @db.Uuid
+  amount          Decimal   @db.Decimal(10, 2)
+  status          String    @default("DUE") @db.VarChar(50)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  firm        PlatformFirm          @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  commissions AffiliateCommission[]
+
+  @@map("platform_invoices")
+}
+
+model PlatformLead {
+  kind          String             @default("CONTACT")
+  phone         String?
+  firmSize      String?
+  practiceAreas String[]           @default([])
+  preferredSlot String?
+  message       String?
+  sourcePath    String?
+  plan          String?
+  lostReason    String?
+  nextStepAt    DateTime?
+  updatedAt     DateTime           @default(now()) @updatedAt
+  ownerId       String?            @db.Uuid
+  owner         PlatformAdminUser? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  firmId        String?            @db.Uuid
+  firm          PlatformFirm?      @relation(fields: [firmId], references: [id], onDelete: SetNull)
+  notes         PlatformNote[]
+  id            String             @id @default(uuid()) @db.Uuid
+  fullName      String             @map("full_name") @db.VarChar(255)
+  email         String             @db.VarChar(255)
+  firmName      String?            @map("firm_name") @db.VarChar(255)
+  status        String             @default("NEW") @db.VarChar(50)
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  referralAttributions ReferralAttribution[]
+
+  @@map("platform_leads")
+}
+
+model PlatformTicket {
+  number        Int                @default(autoincrement())
+  requesterName String             @default("")
+  priority      String             @default("NORMAL")
+  category      String             @default("OTHER")
+  assigneeId    String?            @db.Uuid
+  assignee      PlatformAdminUser? @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  messages      PlatformNote[]
+  updatedAt     DateTime           @default(now()) @updatedAt
+  id            String             @id @default(uuid()) @db.Uuid
+  firmId        String?            @map("firm_id") @db.Uuid
+  email         String?            @db.VarChar(255)
+  subject       String             @db.VarChar(255)
+  message       String
+  status        String             @default("OPEN") @db.VarChar(50)
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  firm PlatformFirm? @relation(fields: [firmId], references: [id], onDelete: SetNull)
+
+  @@map("platform_tickets")
+}
+
+model PlatformContentEntry {
+  draft       Json?
+  publishedAt DateTime?
+  id          String    @id @default(uuid()) @db.Uuid
+  key         String    @unique @db.VarChar(120)
+  title       String?   @db.VarChar(255)
+  body        Json
+  published   Boolean   @default(false)
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("platform_content_entries")
+}
+
+model PlatformSetting {
+  key       String   @id @db.VarChar(120)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
+
+model PlatformNote {
+  id         String          @id @default(uuid()) @db.Uuid
+  body       String
+  authorName String?
+  internal   Boolean         @default(true)
+  createdAt  DateTime        @default(now())
+  leadId     String?         @db.Uuid
+  lead       PlatformLead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  ticketId   String?         @db.Uuid
+  ticket     PlatformTicket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@index([leadId])
+  @@map("platform_notes")
+}
+
+model PlatformRelease {
+  id          String   @id @default(uuid()) @db.Uuid
+  snapshot    Json
+  note        String?
+  publishedBy String
+  createdAt   DateTime @default(now())
+
+  @@map("platform_releases")
+}
+
+model PlatformAudit {
+  id         String   @id @default(uuid()) @db.Uuid
+  summary    String
+  action     String
+  actorEmail String?
+  entityType String
+  entityId   String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("platform_audit")
+}
+
+model AffiliatePartner {
+  id                       String          @id @default(uuid()) @db.Uuid
+  adminUserId              String          @unique @map("admin_user_id") @db.Uuid
+  referralCode             String          @unique @map("referral_code") @db.VarChar(32)
+  commissionRate           Decimal         @default(15.00) @map("commission_rate") @db.Decimal(5, 2)
+  status                   AffiliateStatus @default(ACTIVE)
+  payoutMode               PayoutMode      @default(ADMIN_APPROVAL) @map("payout_mode")
+  stripeAccountId          String?         @map("stripe_account_id") @db.VarChar(255)
+  stripeOnboardingComplete Boolean         @default(false) @map("stripe_onboarding_complete")
+  createdAt                DateTime        @default(now()) @map("created_at")
+
+  adminUser   PlatformAdminUser     @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  referrals   ReferralAttribution[]
+  commissions AffiliateCommission[]
+
+  @@map("affiliate_partners")
+}
+
+model ReferralAttribution {
+  id           String   @id @default(uuid()) @db.Uuid
+  affiliateId  String   @map("affiliate_id") @db.Uuid
+  referralCode String   @map("referral_code") @db.VarChar(32)
+  leadId       String?  @map("lead_id") @db.Uuid
+  firmId       String?  @unique @map("firm_id") @db.Uuid
+  status       String   @default("LEAD_SUBMITTED") @db.VarChar(50)
+  attributedAt DateTime @default(now()) @map("attributed_at")
+
+  affiliate AffiliatePartner @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  lead      PlatformLead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  firm      PlatformFirm?    @relation(fields: [firmId], references: [id], onDelete: SetNull)
+
+  @@index([affiliateId, status])
+  @@map("referral_attributions")
+}
+
+model AffiliateCommission {
+  id                String           @id @default(uuid()) @db.Uuid
+  affiliateId       String           @map("affiliate_id") @db.Uuid
+  firmId            String           @map("firm_id") @db.Uuid
+  platformInvoiceId String           @map("platform_invoice_id") @db.Uuid
+  grossAmount       Decimal          @map("gross_amount") @db.Decimal(10, 2)
+  commissionRate    Decimal          @map("commission_rate") @db.Decimal(5, 2)
+  commissionAmount  Decimal          @map("commission_amount") @db.Decimal(10, 2)
+  status            CommissionStatus @default(PENDING)
+  stripeTransferId  String?          @map("stripe_transfer_id") @db.VarChar(255)
+  stripePayoutId    String?          @map("stripe_payout_id") @db.VarChar(255)
+  payoutReference   String?          @map("payout_reference") @db.VarChar(255)
+  paidAt            DateTime?        @map("paid_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+
+  affiliate       AffiliatePartner @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  firm            PlatformFirm     @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  platformInvoice PlatformInvoice  @relation(fields: [platformInvoiceId], references: [id], onDelete: Cascade)
+
+  @@index([affiliateId, status])
+  @@map("affiliate_commissions")
+}
+
+model SyncDeliveryLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  firmId     String   @map("firm_id") @db.Uuid
+  payload    Json
+  status     String   @default("PENDING") @db.VarChar(32)
+  httpStatus Int?     @map("http_status")
+  attempts   Int      @default(0)
+  lastError  String?  @map("last_error")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  firm PlatformFirm @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@index([status, attempts])
+  @@map("sync_delivery_logs")
+}
+
+model ProcessedEvent {
+  eventId     String   @id @map("event_id") @db.VarChar(255)
+  processedAt DateTime @default(now()) @map("processed_at")
+
+  @@map("processed_events")
+}

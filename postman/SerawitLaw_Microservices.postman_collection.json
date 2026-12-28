@@ -1,0 +1,769 @@
+{
+  "info": {
+    "name": "SerawitLaw Microservices + Subscription Server (By Role)",
+    "description": "Role-based Postman collection for subscription-server (PLATFORM_ADMIN, SALES) and backend-microservices api-gateway (SUPER_ADMIN, FIRM_ADMIN, CLIENT) plus Webhooks.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Health & Public",
+      "item": [
+        {
+          "name": "Gateway Health",
+          "request": { "method": "GET", "url": "{{gateway_url}}/health" }
+        },
+        {
+          "name": "Subscription Server Health",
+          "request": { "method": "GET", "url": "{{subscription_url}}/health" }
+        },
+        {
+          "name": "Public Marketing Site",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/public/site" }
+        },
+        {
+          "name": "Validate Referral Code",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/public/referral/{{referral_code}}" }
+        },
+        {
+          "name": "Submit Demo Request (with Referral Code)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/public/leads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Addis Partner\",\n  \"email\": \"partner@addislaw.com\",\n  \"firm_name\": \"Addis Law Firm\",\n  \"referral_code\": \"{{referral_code}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Public Firm Lead Capture",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-tenant-id", "value": "{{tenant_id}}" }
+            ],
+            "url": "{{gateway_url}}/api/leads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Jane Prospect\",\n  \"email\": \"jane@example.com\",\n  \"phone\": \"555-0100\",\n  \"case_type\": \"GREEN_CARD\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. PLATFORM_ADMIN (subscription-server :4000)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{platform_admin_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Platform Admin Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.environment.set('platform_admin_token', json.token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/admin/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@serawitlaw.com\",\n  \"password\": \"PlatformAdmin123!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Platform Admin Me",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/admin/auth/me" }
+        },
+        {
+          "name": "List Plans",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/admin/plans" }
+        },
+        {
+          "name": "Create Plan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.id) pm.environment.set('plan_id', json.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/admin/plans",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"key\": \"enterprise\",\n  \"name\": \"Enterprise Plan\",\n  \"monthly_price\": 599,\n  \"stripe_price_id\": \"price_123\",\n  \"features\": { \"maxStaff\": 100, \"immigration\": true, \"billing\": true }\n}"
+            }
+          }
+        },
+        {
+          "name": "List Firms",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/admin/firms" }
+        },
+        {
+          "name": "Create Firm (with optional Referral Code)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.id) pm.environment.set('firm_id', json.data.id);",
+                  "if (json.licenseKey) pm.environment.set('firm_license_key', json.licenseKey);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/admin/firms",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Addis Law Firm\",\n  \"slug\": \"addislaw\",\n  \"api_base_url\": \"http://localhost:3000\",\n  \"referral_code\": \"{{referral_code}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Subscription Checkout Session",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/billing/checkout",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firm_id\": \"{{firm_id}}\",\n  \"plan_id\": \"{{plan_id}}\",\n  \"email\": \"billing@addislaw.com\",\n  \"success_url\": \"https://practiceportal.alikohub.com/billing/success\",\n  \"cancel_url\": \"https://practiceportal.alikohub.com/billing/cancel\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Stripe Billing Portal (Update Card)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/billing/portal",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firm_id\": \"{{firm_id}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Firm Subscription Status",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/billing/subscription?firm_id={{firm_id}}" }
+        },
+        {
+          "name": "Set Global Default Commission Rate",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/admin/affiliates/settings/commission",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"default_commission_rate\": 20\n}"
+            }
+          }
+        },
+        {
+          "name": "Create SALES Affiliate Rep",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/admin/affiliates",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"salesrep@serawitlaw.com\",\n  \"password\": \"SalesPass123!\",\n  \"full_name\": \"Alex Sales\",\n  \"commission_rate\": 20,\n  \"payout_mode\": \"INSTANT_SPLIT\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Affiliates",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/admin/affiliates" }
+        },
+        {
+          "name": "Approve Commission",
+          "request": { "method": "PATCH", "url": "{{subscription_url}}/api/platform/admin/commissions/{{commission_id}}/approve" }
+        },
+        {
+          "name": "Pay Commission (Stripe Connect Transfer)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/admin/commissions/{{commission_id}}/pay",
+            "body": { "mode": "raw", "raw": "{}" }
+          }
+        },
+        {
+          "name": "Reverse Commission (Refund)",
+          "request": { "method": "POST", "url": "{{subscription_url}}/api/platform/admin/commissions/{{commission_id}}/reverse" }
+        }
+      ]
+    },
+    {
+      "name": "2. SALES (Affiliate Rep on subscription-server :4000)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{sales_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Sales Rep Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.environment.set('sales_token', json.token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/admin/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"salesrep@serawitlaw.com\",\n  \"password\": \"SalesPass123!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get My Sales Profile & Auto-Calculated KPIs",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/sales/me" }
+        },
+        {
+          "name": "Get My Referrals & Calculated Subscription Commissions",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/sales/referrals" }
+        },
+        {
+          "name": "Get My Commission Ledger",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/sales/commissions" }
+        },
+        {
+          "name": "Connect Stripe Express Payout Account",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{subscription_url}}/api/platform/sales/stripe/connect",
+            "body": { "mode": "raw", "raw": "{}" }
+          }
+        },
+        {
+          "name": "Check Stripe Connect Status",
+          "request": { "method": "GET", "url": "{{subscription_url}}/api/platform/sales/stripe/status" }
+        },
+        {
+          "name": "Regenerate Referral Code",
+          "request": { "method": "POST", "url": "{{subscription_url}}/api/platform/sales/referral-code/regenerate" }
+        }
+      ]
+    },
+    {
+      "name": "3. SUPER_ADMIN (api-gateway :3000)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{super_admin_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Super Admin Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.environment.set('super_admin_token', json.token);",
+                  "if (json.user?.tenant_id) pm.environment.set('tenant_id', json.user.tenant_id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"superadmin@serawitlaw.com\",\n  \"password\": \"Admin123!\",\n  \"tenant_slug\": \"{{tenant_slug}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List All Tenants",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/tenants" }
+        },
+        {
+          "name": "Create Tenant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.id) pm.environment.set('tenant_id', json.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/tenants",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Addis Law Firm\",\n  \"subdomain\": \"addislaw\",\n  \"contact_email\": \"info@addislaw.com\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Tenant by ID",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/tenants/{{tenant_id}}" }
+        },
+        {
+          "name": "List Audit Logs",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/audit-logs" }
+        }
+      ]
+    },
+    {
+      "name": "4. FIRM_ADMIN (api-gateway :3000)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{firm_admin_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Firm Admin Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.environment.set('firm_admin_token', json.token);",
+                  "if (json.user?.tenant_id) pm.environment.set('tenant_id', json.user.tenant_id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@serawitlaw.com\",\n  \"password\": \"Admin123!\",\n  \"tenant_slug\": \"{{tenant_slug}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Dashboard Overview (BFF)",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/dashboard/overview" }
+        },
+        {
+          "name": "Get Current Tenant",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/tenants/current" }
+        },
+        {
+          "name": "Configure Tenant SMTP",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/tenants/smtp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"host\": \"smtp.example.com\",\n  \"port\": 465,\n  \"secure\": true,\n  \"user\": \"info@serawitlaw.com\",\n  \"pass\": \"secret\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Test Tenant SMTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/tenants/smtp/test",
+            "body": { "mode": "raw", "raw": "{\n  \"to\": \"admin@serawitlaw.com\"\n}" }
+          }
+        },
+        {
+          "name": "Create Employee",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/employees",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Sara Attorney\",\n  \"email\": \"sara@serawitlaw.com\",\n  \"role\": \"ATTORNEY\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Custom Role",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/roles",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Senior Paralegal\",\n  \"permissions\": [\"manage_matters\", \"manage_documents\", \"manage_tasks\"]\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Practice Configuration",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/practices/configuration" }
+        },
+        {
+          "name": "Create Client",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.id) pm.environment.set('client_id', json.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/clients",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"client1@example.com\",\n  \"full_name\": \"John Client\",\n  \"phone\": \"555-0199\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Matter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.id) pm.environment.set('matter_id', json.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/matters",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"I-485 Adjustment of Status\",\n  \"case_type\": \"GREEN_CARD\",\n  \"client_id\": \"{{client_id}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.id) pm.environment.set('task_id', json.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/tasks",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Upload Passport Copy\",\n  \"matter_id\": \"{{matter_id}}\",\n  \"priority\": \"HIGH\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Invoice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.id) pm.environment.set('invoice_id', json.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/invoices",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_id\": \"{{client_id}}\",\n  \"matter_id\": \"{{matter_id}}\",\n  \"amount\": 1500\n}"
+            }
+          }
+        },
+        {
+          "name": "Record Payment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invoice_id\": \"{{invoice_id}}\",\n  \"amount\": 1500,\n  \"provider\": \"STRIPE\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Message Thread",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.id) pm.environment.set('thread_id', json.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/messages/threads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_id\": \"{{client_id}}\",\n  \"matter_id\": \"{{matter_id}}\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. CLIENT (Portal User via api-gateway :3000)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{client_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Client Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.environment.set('client_token', json.token);",
+                  "if (json.user?.id) pm.environment.set('client_id', json.user.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"portalclient@example.com\",\n  \"password\": \"ClientPass123!\",\n  \"full_name\": \"Portal Client\",\n  \"tenant_slug\": \"{{tenant_slug}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Client Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.environment.set('client_token', json.token);",
+                  "if (json.user?.id) pm.environment.set('client_id', json.user.id);",
+                  "if (json.user?.tenant_id) pm.environment.set('tenant_id', json.user.tenant_id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"portalclient@example.com\",\n  \"password\": \"ClientPass123!\",\n  \"tenant_slug\": \"{{tenant_slug}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get My Profile (Me)",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/auth/me" }
+        },
+        {
+          "name": "Get My Matters",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/matters" }
+        },
+        {
+          "name": "Complete Task",
+          "request": { "method": "PATCH", "url": "{{gateway_url}}/api/tasks/{{task_id}}/complete" }
+        },
+        {
+          "name": "Upload Document (Multipart)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway_url}}/api/documents/upload",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": "" },
+                { "key": "matter_id", "value": "{{matter_id}}", "type": "text" },
+                { "key": "document_type", "value": "PASSPORT", "type": "text" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Book Consultation Appointment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.id) pm.environment.set('appointment_id', json.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/appointments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"application_type\": \"GREEN_CARD\",\n  \"appointment_type\": \"CONSULT\",\n  \"date_time\": \"2027-01-15T15:00:00Z\",\n  \"client_note\": \"Initial consultation\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get My Invoices",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/invoices" }
+        },
+        {
+          "name": "Send Chat Message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/messages/threads/{{thread_id}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hello, I just uploaded my passport.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get My Notifications",
+          "request": { "method": "GET", "url": "{{gateway_url}}/api/notifications" }
+        },
+        {
+          "name": "Register FCM Push Device Token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/notifications/devices",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"fcm-device-token-example\",\n  \"platform\": \"web\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Webhooks & Internal Sync",
+      "item": [
+        {
+          "name": "Verify License (Tenant -> Subscription Server)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "x-firm-license-key", "value": "{{firm_license_key}}" }],
+            "url": "{{subscription_url}}/api/license/verify"
+          }
+        },
+        {
+          "name": "Internal Subscription Sync (Signed HMAC-SHA256)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const ts = Date.now().toString();",
+                  "const raw = pm.request.body.raw;",
+                  "const secret = pm.environment.get('control_plane_webhook_secret') || 'change-me-hmac-secret';",
+                  "const sig = CryptoJS.HmacSHA256(`${ts}.${raw}`, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.headers.upsert({ key: 'X-Platform-Timestamp', value: ts });",
+                  "pm.request.headers.upsert({ key: 'X-Platform-Signature', value: sig });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{gateway_url}}/api/internal/subscription-sync",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firmSlug\":\"{{tenant_slug}}\",\"status\":\"ACTIVE\",\"planKey\":\"pro\"}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

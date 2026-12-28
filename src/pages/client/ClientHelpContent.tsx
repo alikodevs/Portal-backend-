@@ -1,0 +1,6 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+const faq=[['How do I send a document?','Open Documents and choose the requested document type. Your legal team will review the file.'],['What does Waiting on firm mean?','Your legal team is reviewing your answer or document.'],['How do I pay an invoice?','Open Billing and choose Pay on your invoice. Payments open in a secure checkout.'],['How do I contact my attorney?','Open Messages to contact your legal team. For emergencies call 911.'],['How do I see my case progress?','Open My Case to see the latest update and timeline.']];
+export default function ClientHelpContent(){const [search,setSearch]=useState('');return <section className="space-y-6 max-w-3xl"><h1 className="text-2xl">Help</h1><Input aria-label="Search help" placeholder="Search questions" value={search} onChange={e=>setSearch(e.target.value)}/>{faq.filter(([q,a])=>`${q} ${a}`.toLowerCase().includes(search.toLowerCase())).map(([q,a])=><details className="border-b pb-4" key={q}><summary className="font-medium cursor-pointer">{q}</summary><p className="pt-3 text-muted-foreground">{a}</p></details>)}<Button asChild><Link to="/client/messages">Message your legal team</Link></Button></section>;}
