@@ -6,7 +6,7 @@ import { Button, Field, Notice, cx, inputCls } from "@/components/marketing/ui";
 import { homeFor, friendlyAuthError, googleEnabled, signIn, signInWithGoogle, type Portal } from "@/lib/marketing/auth";
 import { useAuth } from "@/hooks/useAuth";
 import { isEmail } from "@/lib/marketing/leads";
-import { PATHS, goToApp } from "@/lib/marketing/routes";
+import { PATHS, goToApp, portalAuthPath } from "@/lib/marketing/routes";
 import { useSeo } from "@/lib/marketing/seo";
 
 const GOOGLE = (
@@ -14,10 +14,15 @@ const GOOGLE = (
 );
 
 const LAST_PORTAL = "pp_last_portal";
+const sandboxFirms: { slug: string; name: string }[] = import.meta.env.DEV
+  ? JSON.parse(import.meta.env.VITE_STRIPE_SANDBOX_FIRMS || "[]")
+  : [];
 
 export default function SignIn() {
   useSeo("Sign in · Practice Portal", "Sign in to Practice Portal as a client or as an attorney or staff member.");
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const selectedFirm = sandboxFirms.find(firm => firm.slug === params.get("tenant")?.trim().toLowerCase());
+  const needsFirm = sandboxFirms.length > 1 && !selectedFirm;
   const [portal, setPortal] = useState<Portal>(() => {
     const q = params.get("tab");
     if (q === "staff" || q === "firm") return "firm";
@@ -45,8 +50,19 @@ export default function SignIn() {
     goToApp(home);
   };
 
+  function chooseFirm(slug: string) {
+    const next = new URLSearchParams(params);
+    next.set("tenant", slug);
+    next.set("tab", portal === "firm" ? "staff" : "client");
+    setParams(next, { replace: true });
+    setError("");
+    setPassword("");
+    setTouched(false);
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (needsFirm || busy) return;
     setTouched(true);
     if (!isEmail(email) || !password) return;
     setBusy("password");
@@ -79,12 +95,21 @@ export default function SignIn() {
       </div>
       {error && <Notice>{error}</Notice>}
       <form onSubmit={onSubmit} noValidate>
+        {sandboxFirms.length > 1 && (
+          <Field label="Test firm" htmlFor="test-firm" hint="Choose the firm where your account was created.">
+            <select id="test-firm" className={inputCls()} required disabled={!!busy}
+              value={selectedFirm?.slug || ""} onChange={event => chooseFirm(event.target.value)}>
+              <option value="" disabled>Choose your firm</option>
+              {sandboxFirms.map(firm => <option key={firm.slug} value={firm.slug}>{firm.name}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label={portal === "firm" ? "Work email" : "Email"} htmlFor="email" error={emailErr}>
           <input id="email" type="email" autoComplete="username" className={inputCls(!!emailErr)} value={email} onChange={(e) => setEmail(e.target.value)}
             placeholder={portal === "firm" ? "name@firm.com" : "you@example.com"} />
         </Field>
         <Field label="Password" htmlFor="password" error={passErr}
-          aside={<Link to={`${PATHS.forgot}?tab=${portal}`} className="font-bold text-pp-flame hover:underline">Forgot password?</Link>}>
+          aside={<Link to={portalAuthPath(PATHS.forgot, portal, params.get("tenant"))} className="font-bold text-pp-flame hover:underline">Forgot password?</Link>}>
           <div className="relative">
             <input id="password" type={show ? "text" : "password"} autoComplete="current-password" className={cx(inputCls(!!passErr), "pr-12")} value={password} onChange={(e) => setPassword(e.target.value)} />
             <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-pp-sub">
@@ -92,12 +117,12 @@ export default function SignIn() {
             </button>
           </div>
         </Field>
-        <Button type="submit" className="mt-1 w-full" disabled={!!busy}>{busy === "password" ? "Signing in…" : portal === "firm" ? "Sign in to my firm" : "Sign in to my case"}</Button>
+        <Button type="submit" className="mt-1 w-full" disabled={!!busy || needsFirm}>{busy === "password" ? "Signing in…" : portal === "firm" ? "Sign in to my firm" : "Sign in to my case"}</Button>
       </form>
       {googleEnabled && (
         <>
           <div className="my-4 flex items-center gap-3 text-[13px] text-[#9AA1B8] before:h-px before:flex-1 before:bg-[#F0E4D8] after:h-px after:flex-1 after:bg-[#F0E4D8]">or</div>
-          <Button type="button" variant="outline" className="w-full border-2 border-[#F0E4D8]" onClick={google} disabled={!!busy}>{GOOGLE}{busy === "google" ? "Opening Google…" : "Continue with Google"}</Button>
+          <Button type="button" variant="outline" className="w-full border-2 border-[#F0E4D8]" onClick={google} disabled={!!busy || needsFirm}>{GOOGLE}{busy === "google" ? "Opening Google…" : "Continue with Google"}</Button>
         </>
       )}
       <p className="mt-6 text-center text-[13.5px] text-pp-sub">

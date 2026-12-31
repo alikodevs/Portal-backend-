@@ -2,6 +2,9 @@ import httpClient from '@/shared/api';
 import { Tables, TablesInsert, TablesUpdate } from '@/types/database';
 
 export type Invoice = Tables<'invoices'> & {
+  remaining_cents?: number;
+  hosted_state?: 'PREPARING' | 'DRAFT' | 'ISSUED' | 'PAID' | 'REVIEW' | null;
+  hosted_available?: boolean;
   client?: Tables<'clients'>;
   matter?: Tables<'matters'>;
   payments?: Tables<'payments'>[];
@@ -30,8 +33,14 @@ export const billingService = {
   createCheckoutSession: (invoiceId: string) =>
     httpClient.post<{ url: string; sessionId?: string; mode?: string }>(`/invoices/${invoiceId}/checkout`),
 
+  hostedInvoice: (id: string, action: 'draft' | 'publish') =>
+    httpClient.post<{ state: string }>(`/invoices/${id}/stripe/${action}`, {}),
+
+  resolveInvoiceReview: (id: string, code: string) =>
+    httpClient.post<{ state: 'ISSUED' | 'PAID' }>(`/invoices/${id}/stripe/resolve-review`, { code }),
+
   getStripeConfig: () =>
-    httpClient.get<{ configured: boolean; publishableKey: string }>('/payments/stripe/config', undefined, { access: 'public' }),
+    httpClient.get<{ configured: boolean; publishableKey: string | null; stripeAccount?: string }>('/payments/stripe/config', undefined, { access: 'public' }),
 
   createStripePaymentIntent: (payload: {
     amount: number;

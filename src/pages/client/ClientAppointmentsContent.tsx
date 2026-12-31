@@ -91,14 +91,18 @@ const ClientAppointmentsContent = () => {
       await queryClient.invalidateQueries({ queryKey: ["client-appointments"] });
       toast({
         title: "Consultation cancelled",
-        description: res?.refundEligible
-          ? "Eligible for full refund under the 24-hour cancellation policy."
-          : "Consultation marked cancelled.",
+        description: res.payment_status === "REFUNDED"
+          ? "Your full refund has been issued."
+          : res.payment_status === "REFUND_PENDING"
+            ? "Your refund is pending. Check your appointment history for updates."
+            : undefined,
       });
       setCancelAppt(null);
       setCancelReason("");
     } catch (err: any) {
-      toast({ title: "Cancellation failed", description: err.message, variant: "destructive" });
+      // The server can save the cancellation before the refund request finishes.
+      await queryClient.invalidateQueries({ queryKey: ["client-appointments"] });
+      toast({ title: "Could not confirm cancellation", description: err.message, variant: "destructive" });
     } finally {
       setBusyId(null);
     }
@@ -315,13 +319,17 @@ const ClientAppointmentsContent = () => {
                     </div>
                   </div>
                 </div>
-                <StatusBadge
-                  status={apt.status || "COMPLETED"}
-                  label={
-                    appointmentStatusLabels[apt.status as keyof typeof appointmentStatusLabels] ||
-                    apt.status
-                  }
-                />
+                <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+                  {apt.payment_status === "REFUND_PENDING" && <Badge variant="outline">Refund pending</Badge>}
+                  {apt.payment_status === "REFUNDED" && <Badge variant="secondary">Refund issued</Badge>}
+                  <StatusBadge
+                    status={apt.status || "COMPLETED"}
+                    label={
+                      appointmentStatusLabels[apt.status as keyof typeof appointmentStatusLabels] ||
+                      apt.status
+                    }
+                  />
+                </div>
               </div>
             ))}
           </CardContent>

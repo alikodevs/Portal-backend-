@@ -10,7 +10,7 @@ export type Appointment = Tables<'appointments'> & {
   reference_number?: string;
   consultation_fee?: number;
   consultation_type?: 'VIDEO' | 'IN_PERSON' | 'PHONE';
-  payment_status?: 'UNPAID' | 'PENDING' | 'PAID' | 'REFUNDED';
+  payment_status?: 'UNPAID' | 'PENDING' | 'PAID' | 'REFUND_PENDING' | 'REFUNDED';
   meeting_link?: string;
   reschedule_count?: number;
 };
@@ -54,7 +54,7 @@ export const appointmentService = {
     httpClient.patch<any>(`/appointments/${id}/reschedule/accept`),
 
   cancelAppointment: (id: string, reason?: string) =>
-    httpClient.post<any>(`/appointments/${id}/cancel`, { reason }),
+    httpClient.post<Appointment>(`/appointments/${id}/cancel`, { reason }),
 
   reportNoShow: (id: string, payload?: { reason?: string; reportedBy?: string; faultParty?: string }) =>
     httpClient.post<any>(`/appointments/${id}/no-show`, payload || {}),

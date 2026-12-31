@@ -1,3 +1,5 @@
+import { StripeSettings } from "@/components/payment/StripeSettings";
+import { getActivePortal, getPortalTenantId } from "@/lib/portalSession";
 import { ProtectedFileButton } from "@/features/files/ProtectedFileButton";
 import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
@@ -36,7 +38,8 @@ export default function SettingsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const { branding, updateFirmSettings, isUpdating: firmUpdating } = useTenant();
-  const [activeTab, setActiveTab] = useState("profile");
+  const [activeTab, setActiveTab] = useState(() =>
+    new URLSearchParams(window.location.search).get("tab") === "integrations" ? "integrations" : "profile");
 
   const { avatarInputRef, avatarPreview, uploadingAvatar, handleAvatarFile, handleRemoveAvatar, saveProfile, savingProfile } = useProfileSettings();
 
@@ -128,9 +131,6 @@ export default function SettingsPage() {
     currentPassword: "",
     newPassword: "",
     confirmPassword: "",
-  });
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(() => {
-    return localStorage.getItem('serawit_2fa') === 'true';
   });
   const [savingPassword, setSavingPassword] = useState(false);
 
@@ -819,37 +819,13 @@ export default function SettingsPage() {
                 </form>
               </Card>
 
-              {/* Two-Factor Authentication */}
-              <Card className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-foreground">Two-Factor Authentication (2FA)</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">Require an authentication code via email or authenticator app on sign-in</p>
-                  </div>
-                  <Switch
-                    checked={twoFactorEnabled}
-                    onCheckedChange={(val) => {
-                      setTwoFactorEnabled(val);
-                      try {
-                        localStorage.setItem("serawit_2fa", String(val));
-                      } catch (e) {}
-                      toast({
-                        title: val ? "2FA Protection Enabled" : "2FA Disabled",
-                        description: val ? "Two-step verification code will be requested on new logins." : "Standard password login enabled.",
-                      });
-                    }}
-                  />
-                </div>
-              </Card>
-
-              {/* Security Audit Session Status */}
-              <Card className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm space-y-3">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="size-4 text-emerald-500" />
-                  <h3 className="text-sm font-bold text-foreground">Active Session &amp; SSL</h3>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Your session is protected with 256-bit TLS encryption. Access tokens are verified cryptographically via PBKDF2/SHA-512 signatures.
+              <Card className="space-y-3 rounded-2xl border border-border/70 p-6 shadow-sm">
+                <h3 className="flex items-center gap-2 text-base font-bold">
+                  <ShieldCheck className="size-4 text-emerald-600" /> Two-factor authentication
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  This staff session was verified with a second factor. Keep your authenticator for future sign-ins.
+                  Contact your firm administrator if you lose access.
                 </p>
               </Card>
             </div>
@@ -1028,30 +1004,10 @@ export default function SettingsPage() {
               </Card>
 
               <Card className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="size-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                      <CreditCard className="size-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-foreground">Stripe Payment Gateway</h4>
-                      <p className="text-[11px] text-muted-foreground">Process retainer deposits, credit card payments, and trust transfers</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => toast({ title: "Stripe Settings", description: "Client retainer accounts and webhooks are active." })}
-                      className="h-7 text-[11px] rounded-lg"
-                    >
-                      Configure
-                    </Button>
-                    <Badge variant="outline" className="text-emerald-600 border-emerald-500/30 bg-emerald-500/10 text-[10px]">
-                      Active
-                    </Badge>
-                  </div>
-                </div>
+                {user && ["SUPER_ADMIN","FIRM_ADMIN"].includes(user.role) ?
+                  <StripeSettings key={getPortalTenantId(getActivePortal()) + "/" + user.id}
+                    scope={getPortalTenantId(getActivePortal()) + "/" + user.id} staffEmail={user.email} /> :
+                  <p className="text-sm">Firm administrators manage Stripe connections.</p>}
               </Card>
 
               <Card className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm">

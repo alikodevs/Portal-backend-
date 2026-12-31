@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/platform/api";
 import { useMe } from "@/lib/platform/auth";
 import { ago, money as formatCents, titleCase } from "@/lib/platform/format";
 import SalesTeam from "./SalesTeam";
-import type { SalesCommission, SalesProfile, SalesReferral, SalesStripeStatus } from "@/lib/platform/types";
+import type { SalesCommission, SalesProfile, SalesReferral } from "@/lib/platform/types";
 import { Badge, Button, Card, CardHeader, Empty, ErrorNote, PageHeader, Skeleton, Stat, StatusBadge, Table, Td, Th, useToast } from "@/components/platform/ui";
 
 type Envelope<T> = { success?: boolean; data?: T };
@@ -29,7 +29,6 @@ function PersonalSales() {
   const enabled = profileQ.isSuccess;
   const referralsQ = useQuery({ queryKey: ["sales", "referrals"], enabled, queryFn: async () => unwrap(await salesApi<Envelope<SalesReferral[]>>("/referrals")) });
   const commissionsQ = useQuery({ queryKey: ["sales", "commissions"], enabled, queryFn: async () => unwrap(await salesApi<Envelope<SalesCommission[]>>("/commissions")) });
-  const stripeQ = useQuery({ queryKey: ["sales", "stripe"], enabled, queryFn: async () => unwrap(await salesApi<Envelope<SalesStripeStatus>>("/stripe/status")) });
 
   const regenerate = useMutation({
     mutationFn: () => salesApi<Envelope<SalesProfile>>("/referral-code/regenerate", { method: "POST" }),
@@ -38,15 +37,6 @@ function PersonalSales() {
       toast("Referral code regenerated");
     },
   });
-  const connectStripe = useMutation({
-    mutationFn: () => salesApi<{ onboardingUrl?: string }>("/stripe/connect", { method: "POST", body: {} }),
-    onSuccess: (result) => {
-      if (result.onboardingUrl) window.location.assign(result.onboardingUrl);
-      else toast("Stripe onboarding is not available yet");
-    },
-    onError: (error: Error) => toast(error.message || "Could not start payout setup"),
-  });
-
   const profile = profileQ.data;
   const referrals = referralsQ.data ?? [];
   const commissions = commissionsQ.data ?? [];
@@ -78,21 +68,10 @@ function PersonalSales() {
                 <Button variant="outline" icon={<Copy size={15} />} onClick={() => { void navigator.clipboard?.writeText(profile.referralLink); toast("Referral link copied"); }}>Copy</Button>
                 <Button variant="ghost" loading={regenerate.isPending} onClick={() => regenerate.mutate()}>Regenerate</Button>
               </div>
-              <p className="mt-3 text-[13px] text-sub">Code <b className="text-ink">{profile.referralCode}</b> · {profile.payoutMode === "INSTANT_SPLIT" ? "Instant split" : "Admin approval"} payouts</p>
+              <p className="mt-3 text-[13px] text-sub">Code <b className="text-ink">{profile.referralCode}</b> · Admin-approved payouts</p>
             </Card>
             <Card>
-              <CardHeader title="Payout setup" sub={stripeQ.data?.mode === "test" ? "Stripe test mode uses test funds." : "Stripe Connect"} />
-              {stripeQ.error ? <ErrorNote error={stripeQ.error} /> : !stripeQ.data ? <Skeleton className="h-16" /> :
-                !stripeQ.data.mode ? <p className="text-sm text-sub">Ask the platform administrator to enable Stripe payouts.</p> :
-                <div className="flex items-center gap-3 rounded-xl bg-cream p-3">
-                  <Wallet size={20} className="text-flame" />
-                  <div className="flex-1">
-                    <p className="text-sm font-semibold">{stripeQ.data.connected ? "Connected" : "Not connected"}</p>
-                    <p className="text-[12.5px] text-sub">{stripeQ.data.payoutsEnabled ? "Payouts enabled" : "Complete onboarding to receive payouts"}</p>
-                  </div>
-                  {stripeQ.data.stripeOnboardingComplete ? <Badge tone="green" dot>Ready</Badge> :
-                    <Button size="sm" loading={connectStripe.isPending} onClick={() => connectStripe.mutate()}>{stripeQ.data.connected ? "Resume setup" : "Connect Stripe"}</Button>}
-                </div>}
+              <CardHeader title="Payouts" sub="The platform administrator records your payout after approval and external payment." />
             </Card>
           </div>
 

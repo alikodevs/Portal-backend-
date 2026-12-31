@@ -20,5 +20,11 @@ export const PATHS = {
   privacy: "/privacy",
 } as const;
 
+export function portalAuthPath(path: typeof PATHS.signIn | typeof PATHS.forgot, portal: "firm" | "client", tenant: string | null) {
+  const query = new URLSearchParams({ tab: portal === "firm" ? "staff" : "client" });
+  if (tenant) query.set("tenant", tenant);
+  return `${path}?${query}`;
+}
+
 /** Leaves the marketing app with a full page load, so the server hands the request to the existing app. */
 export const goToApp = (path: string) => window.location.assign(path);

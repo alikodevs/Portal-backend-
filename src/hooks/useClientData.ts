@@ -58,6 +58,10 @@ export function useClientAppointments() {
       return data || [];
     },
     enabled: !!clientProfile?.id,
+    refetchInterval: ({ state }) =>
+      state.data?.some((appointment) => appointment.payment_status === "REFUND_PENDING")
+        ? 30_000
+        : false,
   });
 }
 
@@ -87,6 +91,8 @@ export function useClientInvoices() {
       const data = await billingService.getInvoices({ client_id: clientProfile.id });
       return data || [];
     },
+    refetchOnWindowFocus: 'always',
+    refetchInterval: query => query.state.data?.some(invoice => invoice.hosted_state === 'ISSUED') ? 30000 : false,
     enabled: !!clientProfile?.id,
   });
 }
@@ -130,18 +136,16 @@ export function useClientDashboardStats() {
           pendingDocuments: 0,
           unreadMessages: 0,
           upcomingAppointments: 0,
-          totalBalance: 0,
           nextAppointment: null as any,
           currentMatter: null as any,
         };
       }
 
-      const [matters, documents, threads, appointments, invoices] = await Promise.all([
+      const [matters, documents, threads, appointments] = await Promise.all([
         matterService.getMatters({ client_id: clientProfile.id }),
         documentService.getDocuments({ client_id: clientProfile.id }),
         messageService.getThreads(),
         appointmentService.getAppointments({ client_id: clientProfile.id }),
-        billingService.getInvoices({ client_id: clientProfile.id }),
       ]);
 
       const clientThreads = threads?.filter(t => t.client_id === clientProfile.id) || [];
@@ -158,9 +162,6 @@ export function useClientDashboardStats() {
           const st = String(d.status || "").toUpperCase();
           return st === "PENDING" || st === "NEEDS_REVISION" || st === "REJECTED" || st === "REQUESTED";
         }) || [];
-      const unpaidInvoices =
-        invoices?.filter((i: any) => i.status === "DUE" || i.status === "OVERDUE" || i.status === "PENDING") || [];
-      const totalBalance = unpaidInvoices.reduce((sum, inv) => sum + Number(inv.amount), 0);
 
       const activeApptStatuses = new Set([
         "BOOKED",
@@ -178,7 +179,6 @@ export function useClientDashboardStats() {
         pendingDocuments: pendingDocs.length,
         unreadMessages,
         upcomingAppointments: upcomingAppointments.length,
-        totalBalance,
         nextAppointment: upcomingAppointments[0] || null,
         currentMatter: activeMatters[0] || null,
       };

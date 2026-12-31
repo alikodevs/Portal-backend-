@@ -22,11 +22,14 @@ import { Switch } from "@/components/ui/switch";
 import { useInvoices, useCreateInvoice, useClients, useMatters } from "@/hooks/useStaffData";
 import { usePaymentPlans, useUpdatePaymentPlan, usePaymentReminders, useSendReminder, useProcessDueInvoices, useRequestInvoicePayment, useInvoiceCronStatus, useBillingStats } from "@/hooks/useBilling";
 import { PaymentPlanDialog } from "@/components/billing/PaymentPlanDialog";
+import { InvoiceReview } from "@/components/billing/InvoiceReview";
+import { useAuth } from "@/hooks/useAuth";
 import { format } from "date-fns";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { httpClient, billingService } from "@/services";
+import type { Invoice } from "@/services/billingService";
 import { DataTablePagination } from "@/components/shared";
 import { useSuiteConfiguration } from "@/hooks/useSuiteData";
 import { getEnabledPracticeAreas } from "@/components/layout/staff-nav-config";
@@ -51,11 +54,19 @@ const planStatusColors: Record<string, string> = {
   cancelled: "bg-destructive/10 text-destructive border-destructive/20",
 };
 
+function canRequestPayment(invoice: Invoice) {
+  return ['DUE', 'OVERDUE'].includes(invoice.status) && invoice.remaining_cents > 0 &&
+    (!invoice.hosted_state || invoice.hosted_state === 'ISSUED');
+}
+
 const BillingPage = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { data: invoices, isLoading } = useInvoices();
   const { data: clients } = useClients();
   const { data: matters } = useMatters();
+  const clientNames = useMemo(() => new Map(clients?.map(client => [client.id, client.full_name])), [clients]);
+  const matterTitles = useMemo(() => new Map(matters?.map(matter => [matter.id, matter.title])), [matters]);
   const { data: plans } = usePaymentPlans();
   const { data: reminders } = usePaymentReminders();
   const { data: stats } = useBillingStats();
@@ -66,8 +77,25 @@ const BillingPage = () => {
   const requestPayment = useRequestInvoicePayment();
   const { data: cronStatus } = useInvoiceCronStatus();
   const [requestingId, setRequestingId] = useState<string | null>(null);
+  const [issuing, setIssuing] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const issueHosted = async (id: string, action: 'draft' | 'publish') => {
+    const prompt = action === 'draft'
+      ? 'Use a Stripe-hosted invoice for this balance? This locks the amount and disables standalone Checkout.'
+      : 'Finalize the TEST invoice and publish it in the client portal? No email will be sent.';
+    if (issuing || !window.confirm(prompt)) return;
+    setIssuing(true);
+    try {
+      const result = await billingService.hostedInvoice(id, action);
+      toast({title: result.state === 'ISSUED' ? 'Published in the client portal' : 'Stripe draft created'});
+    } catch (err) {
+      toast({title: 'Stripe invoice unavailable', description: err instanceof Error ? err.message : 'Try again.', variant: 'destructive'});
+    } finally {
+      await Promise.all(['invoices','client-invoices'].map(key=>queryClient.invalidateQueries({queryKey:[key]})));
+      setIssuing(false);
+    }
+  };
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -148,7 +176,8 @@ const BillingPage = () => {
     return aging;
   }, [invoices]);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
-  const [viewInvoice, setViewInvoice] = useState<any>(null);
+  const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
+  const viewInvoice = invoices?.find(invoice => invoice.id === viewInvoiceId);
   const [paymentInvoice, setPaymentInvoice] = useState<any>(null);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("card");
@@ -216,49 +245,49 @@ const BillingPage = () => {
     if (invoices && invoices.length > 0) {
       return invoices
         .filter((inv) => {
-          const clientName = (inv as any).client?.full_name || (inv as any).clients?.full_name || "";
+          const clientName = inv.client?.full_name || clientNames.get(inv.client_id) || "";
           const invNum = inv.invoice_number || inv.id || "";
           const matchesSearch =
             clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            invNum.toLowerCase().includes(searchQuery.toLowerCase());
-          const matchesStatus = statusFilter === "all" || inv.status === statusFilter;
+            invNum.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            inv.stripe_invoice_id?.toLowerCase().includes(searchQuery.toLowerCase());
+          const matchesStatus = statusFilter === "REVIEW"
+            ? inv.hosted_state === "REVIEW"
+            : statusFilter === "all" || inv.status === statusFilter;
           return matchesSearch && matchesStatus;
         })
-        .map((inv: any) => {
+        .map((inv) => {
           const isPaid = inv.status === "PAID";
+          const underReview = inv.hosted_state === "REVIEW";
           const isOverdue = isInvoiceOverdue(inv);
           return {
             id: inv.id,
             raw: inv,
             code: inv.invoice_number || `INV-${String(inv.id).slice(0, 4)}`,
-            client: inv.client?.full_name || inv.clients?.full_name || "Client",
-            matter: inv.matter?.title || inv.matters?.title || "Matter Case",
+            client: inv.client?.full_name || clientNames.get(inv.client_id) || "Client",
+            matter: inv.matter?.title || matterTitles.get(inv.matter_id) || "General Matter",
             amount: `$${Number(inv.amount || 0).toLocaleString()}`,
             due: inv.due_date ? format(new Date(inv.due_date), "MMM d") : "Upon receipt",
-            status: isPaid ? "Paid" : isOverdue ? "Overdue" : "Sent",
-            statusClass: isPaid
+            status: underReview ? (isPaid ? "Paid · Under review" : "Under review")
+              : isPaid ? "Paid" : inv.hosted_state ? "Stripe · " + inv.hosted_state : isOverdue ? "Overdue" : "Sent",
+            statusClass: underReview
+              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+              : isPaid
               ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
               : isOverdue
               ? "bg-rose-500/15 text-rose-400 border-rose-500/30"
               : "bg-sky-500/15 text-sky-400 border-sky-500/30",
-            statusDot: isPaid ? "bg-emerald-400" : isOverdue ? "bg-rose-400" : "bg-sky-400",
+            statusDot: underReview ? "bg-amber-500" : isPaid ? "bg-emerald-400" : isOverdue ? "bg-rose-400" : "bg-sky-400",
           };
         });
     }
     return [];
-  }, [invoices, searchQuery, statusFilter]);
+  }, [invoices, searchQuery, statusFilter, clientNames, matterTitles]);
 
   const paginatedInvoices = useMemo(() => {
     const start = (invoicePage - 1) * invoicePageSize;
     return allFormattedInvoices.slice(start, start + invoicePageSize);
   }, [allFormattedInvoices, invoicePage, invoicePageSize]);
-
-  const filteredInvoices = invoices?.filter(inv => {
-    const clientName = (inv as any).client?.full_name || (inv as any).clients?.full_name || "";
-    const matchesSearch = clientName.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === "all" || inv.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
 
   const addLineItem = () => {
     if (!lineItemDesc || !lineItemAmount) return;
@@ -566,12 +595,13 @@ const BillingPage = () => {
               <div className="flex flex-col sm:flex-row gap-4">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input placeholder="Search by client..." className="pl-10" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+                  <Input placeholder="Search by client, invoice or Stripe ID" className="pl-10" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
                 </div>
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
                   <SelectTrigger className="w-full sm:w-[180px]"><Filter className="h-4 w-4 mr-2" /><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="REVIEW">Under review</SelectItem>
                     <SelectItem value="DUE">Due</SelectItem>
                     <SelectItem value="PENDING">Pending</SelectItem>
                     <SelectItem value="PAID">Paid</SelectItem>
@@ -647,17 +677,21 @@ const BillingPage = () => {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => setViewInvoice(row.raw || row)}>
+                              <DropdownMenuItem onClick={() => setViewInvoiceId(row.id)}>
                                 <Eye className="h-4 w-4 mr-2" />View Details
                               </DropdownMenuItem>
+                              {row.raw?.hosted_available && row.raw.client_id && row.raw.currency?.toLowerCase() === 'usd' &&
+                                row.raw.remaining_cents > 0 && !row.raw.stripe_checkout_session_id &&
+                                (!row.raw.hosted_state || ['PREPARING','DRAFT'].includes(row.raw.hosted_state)) && (
+                                <DropdownMenuItem disabled={issuing}
+                                  onClick={() => void issueHosted(row.id, row.raw.hosted_state === 'DRAFT' ? 'publish' : 'draft')}>
+                                  {row.raw.hosted_state === 'DRAFT' ? 'Publish Stripe invoice'
+                                    : row.raw.hosted_state === 'PREPARING' ? 'Resume Stripe draft' : 'Create Stripe draft (TEST)'}
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem
-                                onClick={() => {
-                                  if (row.raw) {
-                                    handleSendReminder(row.raw);
-                                  } else {
-                                    toast({ title: "Reminder Sent", description: `Sent reminder for ${row.code}` });
-                                  }
-                                }}
+                                disabled={!canRequestPayment(row.raw)}
+                                onClick={() => handleSendReminder(row.raw)}
                               >
                                 <Send className="h-4 w-4 mr-2" />Send Due Reminder
                               </DropdownMenuItem>
@@ -826,7 +860,7 @@ const BillingPage = () => {
       </Tabs>
 
       {/* View Invoice Dialog */}
-      <Dialog open={!!viewInvoice} onOpenChange={(o) => !o && setViewInvoice(null)}>
+      <Dialog open={!!viewInvoice} onOpenChange={(o) => !o && setViewInvoiceId(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Invoice Details</DialogTitle>
@@ -837,7 +871,7 @@ const BillingPage = () => {
                 <div>
                   <h3 className="font-mono text-sm font-bold">#{viewInvoice.id.slice(0, 8).toUpperCase()}</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Client: {viewInvoice.clients?.full_name || "—"}
+                    Client: {viewInvoice.client?.full_name || clientNames.get(viewInvoice.client_id) || "—"}
                   </p>
                 </div>
                 <Badge className={statusColors[viewInvoice.status || "DUE"]}>
@@ -848,7 +882,7 @@ const BillingPage = () => {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <span className="text-muted-foreground block text-xs">Matter</span>
-                  <span className="font-medium">{viewInvoice.matters?.title || "General Matter"}</span>
+                  <span className="font-medium">{viewInvoice.matter?.title || matterTitles.get(viewInvoice.matter_id) || "General Matter"}</span>
                 </div>
                 <div>
                   <span className="text-muted-foreground block text-xs">Total Amount</span>
@@ -878,8 +912,12 @@ const BillingPage = () => {
                 </div>
               )}
 
+              {viewInvoice.hosted_state === "REVIEW" && (
+                <InvoiceReview key={user?.id + '/' + viewInvoice.id} role={user?.role}
+                  invoiceId={viewInvoice.id} stripeId={viewInvoice.stripe_invoice_id} />
+              )}
               <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t">
-                {viewInvoice.status !== "PAID" && (
+                {canRequestPayment(viewInvoice) && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
@@ -898,19 +936,19 @@ const BillingPage = () => {
                       <Send className="h-4 w-4 mr-1.5" />
                       Email Due Notice
                     </Button>
-                    <Button 
+                    {!viewInvoice.hosted_state && <Button
                       className="bg-success text-success-foreground hover:bg-success/90"
                       size="sm"
                       onClick={() => {
                         const inv = viewInvoice;
-                        setViewInvoice(null);
+                        setViewInvoiceId(null);
                         setPaymentInvoice(inv);
-                        setPaymentAmount(String(inv.amount));
+                        setPaymentAmount((inv.remaining_cents / 100).toFixed(2));
                       }}
                     >
                       <CreditCard className="h-4 w-4 mr-2" />
                       Record Payment
-                    </Button>
+                    </Button>}
                   </div>
                 )}
                 <div className="ml-auto flex items-center gap-2">
@@ -921,7 +959,7 @@ const BillingPage = () => {
                       className="text-amber-500 hover:text-amber-400"
                       onClick={() => {
                         const mid = viewInvoice.matter_id;
-                        setViewInvoice(null);
+                        setViewInvoiceId(null);
                         navigate(`/app/matters/${mid}`);
                       }}
                     >
@@ -934,7 +972,7 @@ const BillingPage = () => {
                       Receipt / Print
                     </ProtectedFileButton>
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setViewInvoice(null)}>Close</Button>
+                  <Button variant="outline" size="sm" onClick={() => setViewInvoiceId(null)}>Close</Button>
                 </div>
               </div>
             </div>

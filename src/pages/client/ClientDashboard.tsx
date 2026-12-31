@@ -5,7 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { DISCLAIMERS } from "@/lib/constants";
 import { useAuth } from "@/hooks/useAuth";
-import { useClientProfile, useClientDashboardStats, useClientMatters } from "@/hooks/useClientData";
+import { useClientProfile, useClientDashboardStats, useClientInvoices, useClientMatters } from "@/hooks/useClientData";
+import { ClientBalance } from "@/features/billing/ClientBalance";
 import { useRealtimeNotifications } from "@/hooks/useRealtimeNotifications";
 import { format } from "date-fns";
 import { matterStageLabels, caseTypeLabels } from "@/lib/types";
@@ -46,6 +47,7 @@ const ClientDashboard = () => {
   const { user, signOut, loading: authLoading } = useAuth();
   const { data: profile, isLoading: profileLoading } = useClientProfile();
   const { data: stats, isLoading: statsLoading } = useClientDashboardStats();
+  const invoices = useClientInvoices();
   const { data: matters, isLoading: mattersLoading } = useClientMatters();
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useRealtimeNotifications(user?.id, "client");
 
@@ -252,7 +254,7 @@ const ClientDashboard = () => {
                 <CardContent className="p-4">
                   <div className="text-sm text-muted-foreground">Balance Due</div>
                   <div className="text-2xl font-bold text-accent">
-                    ${(stats?.totalBalance || 0).toLocaleString()}
+                    {invoices.isLoading ? 'Loading…' : <ClientBalance invoices={invoices.data} />}
                   </div>
                 </CardContent>
               </Card>

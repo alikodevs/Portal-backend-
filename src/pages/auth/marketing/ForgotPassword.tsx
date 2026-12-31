@@ -4,7 +4,7 @@ import AuthLayout, { CardHeader } from "./AuthLayout";
 import { Button, Field, Notice, inputCls } from "@/components/marketing/ui";
 import { friendlyAuthError, requestResetCode, resetPassword, verifyResetCode, type Portal } from "@/lib/marketing/auth";
 import { isEmail } from "@/lib/marketing/leads";
-import { PATHS } from "@/lib/marketing/routes";
+import { PATHS, portalAuthPath } from "@/lib/marketing/routes";
 import { useSeo } from "@/lib/marketing/seo";
 
 /** Code-based reset, as the backend expects: email → 6-digit code → new password. */
@@ -12,6 +12,7 @@ export default function ForgotPassword() {
   useSeo("Reset your password · Practice Portal");
   const [params] = useSearchParams();
   const portal: Portal = params.get("tab") === "client" ? "client" : "firm";
+  const signIn = portalAuthPath(PATHS.signIn, portal, params.get("tenant"));
   const [step, setStep] = useState<"email" | "code" | "done">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -39,6 +40,12 @@ export default function ForgotPassword() {
     } catch (err) { setError(friendlyAuthError(err)); } finally { setBusy(false); }
   }
 
+  function useExistingCode() {
+    if (!isEmail(email)) { setError("Enter the email that received the code."); return; }
+    setError("");
+    setStep("code");
+  }
+
   async function reset(e: FormEvent) {
     e.preventDefault();
     if (!/^\d{6}$/.test(code.trim())) { setError("Enter the 6-digit code from the email."); return; }
@@ -54,11 +61,11 @@ export default function ForgotPassword() {
 
   return (
     <AuthLayout side="Locked out? It happens." sideText="We'll email you a code to set a new password."
-      topRight={<>Remembered it? <Link to={`${PATHS.signIn}?tab=${portal}`} className="font-extrabold hover:underline">Sign in</Link></>}>
+      topRight={<>Remembered it? <Link to={signIn} className="font-extrabold hover:underline">Sign in</Link></>}>
       {step === "done" ? (
         <div role="status">
           <CardHeader title="Password updated" sub="Sign in with your new password." />
-          <Link to={`${PATHS.signIn}?tab=${portal}`} className="pp-cta-bg inline-flex w-full justify-center rounded-[14px] px-6 py-[15px] font-bold text-white">Go to sign in</Link>
+          <Link to={signIn} className="pp-cta-bg inline-flex w-full justify-center rounded-[14px] px-6 py-[15px] font-bold text-white">Go to sign in</Link>
         </div>
       ) : step === "email" ? (
         <form onSubmit={send} noValidate>
@@ -66,6 +73,9 @@ export default function ForgotPassword() {
           {error && <Notice>{error}</Notice>}
           <Field label="Email" htmlFor="e"><input id="e" type="email" autoComplete="email" className={inputCls()} value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
           <Button type="submit" className="w-full" disabled={busy}>{busy ? "Sending…" : "Email me a code"}</Button>
+          <button type="button" className="mt-4 w-full text-center text-sm font-bold text-pp-flame hover:underline" disabled={busy} onClick={useExistingCode}>
+            I already have a code
+          </button>
         </form>
       ) : (
         <form onSubmit={reset} noValidate>

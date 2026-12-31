@@ -378,6 +378,8 @@ export function useUpdateDocument() {
 export function useInvoices() {
   return useQuery({
     queryKey: ["invoices"],
+    refetchOnWindowFocus: 'always',
+    refetchInterval: query => query.state.data?.some(invoice => invoice.hosted_state === 'ISSUED') ? 30000 : false,
     queryFn: async () => {
       const data = await billingService.getInvoices();
       return data || [];

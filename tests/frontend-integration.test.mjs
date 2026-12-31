@@ -2,10 +2,14 @@ import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { QueryClientProvider } from '@tanstack/react-query';
 
 // Use the project's Vite transform without reading real credentials or starting an HTTP listener.
 const vite = await createServer({
   configFile: false, envFile: false, logLevel: 'error',
+  esbuild: { jsx: 'automatic' },
   server: { middlewareMode: true, hmr: false, watch: null },
   optimizeDeps: { noDiscovery: true },
   resolve: { alias: { '@': resolve('src') } },
@@ -21,6 +25,7 @@ const { useAuthStore } = await load('features/auth/model/authStore.ts');
 const { hasStaffAssurance, matchesPortal } = await load('features/auth/model/access.ts');
 const { normalizeTenant } = await load('features/tenant/api/tenantService.ts');
 const { readCheckoutStatus, startCheckout } = await load('features/billing/checkout.ts');
+const { balanceByCurrency, money } = await load('features/billing/balance.ts');
 const { dashboardService } = await load('services/dashboardService.ts');
 const { documentService } = await load('services/documentService.ts');
 const { messageService } = await load('services/messageService.ts');
@@ -44,6 +49,181 @@ beforeEach(() => {
   useAuthStore.getState().clearSession();
   persistPortalSession('staff-token', staff);
   persistPortalSession('client-token', client);
+});
+
+test('firm Connect settings explain disabled payments and choose setup, resume or management', async () => {
+  const { FirmConnect } = await load('components/payment/FirmConnect.tsx');
+  const render = (props = {}) => renderToStaticMarkup(createElement(FirmConnect, {
+    setup: { available: true, webhookReady: true }, enrolled: true, ...props,
+  }));
+  const disabled = render({ setup: { available: false, webhookReady: false } });
+  assert.match(disabled, /sandbox keys/);
+  assert.match(disabled, /signing secret/);
+  assert.doesNotMatch(disabled, /Set up Stripe Connect/);
+  const partial = render({setup:{available:false,webhookReady:false,
+    checks:{publishableKey:true,serverKey:false,origin:true,signingSecret:false}}});
+  assert.match(partial, /TEST server key for Connect/);
+  assert.match(partial, /Signing secret for the connected-account webhook/);
+  assert.doesNotMatch(partial, /TEST publishable key|Public HTTPS webhook address/);
+  const local = render({setup:{localCli:true,available:false,webhookReady:false,
+    checks:{publishableKey:true,serverKey:false,origin:false,signingSecret:false}}});
+  assert.match(local, /Stripe CLI listener/);
+  assert.doesNotMatch(local, /Public HTTPS webhook address|Signing secret for the connected-account webhook/);
+  assert.doesNotMatch(render({ enrolled: false }), /Set up Stripe Connect/);
+  assert.match(render(), /Set up Stripe Connect/);
+  assert.match(render({account:{status:'PENDING'}}), /Resume onboarding/);
+  assert.match(render({account:{status:'PENDING'}}), /value="hosted">Continue on Stripe/);
+  assert.doesNotMatch(render({account:{status:'ACTIVE'}}), /Continue on Stripe/);
+  assert.doesNotMatch(render({account:{status:'PENDING'}, enrolled:false}), /value="hosted"/);
+  assert.match(render({account:{status:'ACTIVE'}}), /Manage Stripe account/);
+  assert.doesNotMatch(render({account:{status:'DISCONNECTED'}}), /Resume onboarding/);
+});
+test('02 - losing webhook delivery disables payments but keeps an active firm in account management', async () => {
+  const { FirmConnect } = await load('components/payment/FirmConnect.tsx');
+  const settings = renderToStaticMarkup(createElement(FirmConnect, {
+    setup: { available: true, webhookReady: false, localCli: true },
+    account: { status: 'ACTIVE', card_status: 'active' },
+    enrolled: true,
+  }));
+  assert.match(settings, /Online payments<\/dt><dd>Disabled/);
+  assert.match(settings, /Manage Stripe account/);
+  assert.doesNotMatch(settings, /Resume onboarding/);
+});
+test('the onboarding checklist separates action, review and future items and shows only known labels', async () => {
+  const { StripeRequirements } = await load('components/payment/StripeRequirements.tsx');
+  const render = checklist => renderToStaticMarkup(createElement(StripeRequirements, { checklist }));
+  const due = render({
+    due: 3, overdue: 2, reviewing: 1, later: 4,
+    categories: { contact: 2, identity: 1, 'private-field': 99 },
+  });
+  assert.match(due, /3 items need your attention/);
+  assert.match(due, /2 past due/);
+  assert.match(due, /Email and phone/);
+  assert.match(due, /Identity and documents/);
+  assert.match(due, /Under review by Stripe · 1/);
+  assert.match(due, /Due later · 4/);
+  assert.doesNotMatch(due, /private-field|99/);
+  const review = render({ due: 0, overdue: 0, reviewing: 2, later: 0, categories: {} });
+  assert.match(review, /no items for you to complete/);
+  assert.doesNotMatch(review, /active|Enabled|Open Stripe/);
+});
+test('only ending the staff session signs out of Stripe Connect', async () => {
+  const { rememberConnectSession } = await load('lib/connectSession.ts');
+  let logouts = 0;
+  rememberConnectSession({ logout: async () => { logouts++; } });
+  clearPortalSession('client');
+  assert.equal(logouts, 0);
+  clearPortalSession('firm');
+  clearPortalSession('firm');
+  assert.equal(logouts, 1);
+});
+test('client totals use remaining cents and keep currencies separate', () => {
+  const totals = balanceByCurrency([
+    { currency: 'USD', remaining_cents: 10000 },
+    { currency: 'usd', remaining_cents: 0 },
+    { currency: 'EUR', remaining_cents: 1125 },
+  ]);
+  assert.deepEqual([...totals], [['USD', 10000], ['EUR', 1125]]);
+  assert.match(money(totals.get('USD'), 'USD'), /USD\s100\.00/);
+  assert.equal(money(undefined, 'USD'), 'Balance unavailable');
+});
+test('01 - a negative remaining amount cannot reduce another invoice’s collectible balance', async () => {
+  const { ClientBalance } = await load('features/billing/ClientBalance.tsx');
+  const summary = renderToStaticMarkup(createElement(ClientBalance, { invoices: [
+    { status: 'DUE', currency: 'usd', amount: 125, remaining_cents: 10000 },
+    { status: 'OVERDUE', currency: 'USD', remaining_cents: -2500 },
+    { status: 'DUE', currency: 'EUR', remaining_cents: 1250 },
+  ] }));
+  assert.match(summary, /Balance unavailable/);
+  assert.doesNotMatch(summary, /USD\s75\.00/);
+  assert.match(summary, /EUR\s12\.50/);
+});
+test('06 - a paid invoice under review remains visible without becoming collectible again', async () => {
+  const { ClientBalance } = await load('features/billing/ClientBalance.tsx');
+  const render = hosted_state => renderToStaticMarkup(createElement(ClientBalance, { invoices: [
+    { status: 'PAID', hosted_state, currency: 'USD', amount: 100, remaining_cents: 0 },
+  ] }));
+  const held = render('REVIEW');
+  assert.match(held, /1 invoice under review/);
+  assert.doesNotMatch(held, /USD\s100\.00/);
+  const released = render('PAID');
+  assert.doesNotMatch(released, /under review/);
+  assert.match(released, /USD\s0\.00/);
+});
+test('dashboard and payments show collectible balances separately from invoices under review', async () => {
+  const { ClientBalance } = await load('features/billing/ClientBalance.tsx');
+  const render = invoices => renderToStaticMarkup(createElement(ClientBalance, { invoices }));
+  const credit = { status: 'DUE', hosted_state: 'REVIEW', currency: 'USD', remaining_cents: 10000 };
+  const mixed = render([
+    credit,
+    { status: 'OVERDUE', currency: 'USD', amount: 125, remaining_cents: 10000 },
+    { status: 'DUE', currency: 'EUR', remaining_cents: 1125 },
+    { status: 'PAID', currency: 'USD', remaining_cents: 0 },
+  ]);
+  assert.match(mixed, /USD\s100\.00/);
+  assert.match(mixed, /EUR\s11\.25/);
+  assert.match(mixed, /1 invoice under review/);
+  assert.doesNotMatch(render([credit]), /USD/);
+  assert.match(render([]), /USD\s0\.00/);
+  assert.match(render(undefined), /Balance unavailable/);
+});
+test('unconnected firms see one onboarding path and connected firms get scoped event history', async () => {
+  const { StripeSettings } = await load('components/payment/StripeSettings.tsx');
+  const client = createQueryClient();
+  const key = ['firm-stripe', 'firm/admin'];
+  const settings = { enrolled:true, mode:'TEST', testOnly:true, webhookReady:true,
+    connect:{available:true,webhookReady:true}, data:[] };
+  const render = () => renderToStaticMarkup(createElement(QueryClientProvider, {client},
+    createElement(StripeSettings, {scope:'firm/admin', staffEmail:'signed-in@example.test'})));
+  client.setQueryData([...key, 'settings'], {...settings, enrolled:false});
+  const enrollment = render();
+  assert.match(enrollment, /Confirm your staff password/);
+  assert.match(enrollment, /signed-in@example.test/);
+  assert.match(enrollment, /Show password/);
+  assert.match(enrollment, /name="password"/);
+  assert.match(enrollment, /Set up authenticator/);
+  assert.doesNotMatch(enrollment, /Set up Stripe Connect|Verify payment authenticator|name="key"/);
+  client.setQueryData([...key, 'settings'], settings);
+  const onboarding = render();
+  assert.doesNotMatch(onboarding, /name="password"|Set up authenticator/);
+  assert.match(onboarding, /Set up Stripe Connect/);
+  assert.match(onboarding, /Use an existing restricted key instead/);
+  assert.doesNotMatch(onboarding, /name="key"|Webhook events/);
+  client.setQueryData([...key, 'settings'], {...settings,
+    data:[{mode:'TEST',account_id:'acct_test',connection_type:'CONNECT',status:'ACTIVE'}]});
+  client.setQueryData([...key, 'TEST', 'events', 0], {data:[{id:'one',event_type:'invoice.paid',
+    status:'PROCESSED',received_at:'2026-01-01T00:00:00Z'},
+    {id:'two',event_type:'invoice.payment_failed',object_id:'in_retry',status:'PROCESSED',received_at:'2026-01-02T00:00:00Z'},
+    {id:'three',event_type:'credit_note.created',object_id:'cn_review',status:'PROCESSED',received_at:'2026-01-03T00:00:00Z'}]});
+  const active = render();
+  assert.match(active, /Manage Stripe account/);
+  assert.match(active, /invoice.paid/);
+  assert.match(active, /in_retry/);
+  assert.match(active, /cn_review/);
+  assert.match(active, /Payment attempt failed/);
+  assert.doesNotMatch(active, /name="key"/);
+  client.clear();
+});
+
+test('staff verification replaces only a matching challenge and rechecks the server session', async () => {
+  const pending = { ...staff, aal: 'aal1', mfa_challenge: true };
+  globalThis.fetch = async () => Response.json({ user: pending });
+  await useAuthStore.getState().initAuth();
+  assert.equal(useAuthStore.getState().staffVerified, false);
+  globalThis.fetch = async () => Response.json({ token: 'wrong', user: { ...staff, tenant_id: 'other' } });
+  await assert.rejects(useAuthStore.getState().verifyStaff('000000'));
+  assert.equal(getPortalToken('firm'), 'staff-token');
+  const paths = [];
+  globalThis.fetch = async (url, options) => {
+    paths.push(new URL(url, 'http://localhost').pathname);
+    if (url.endsWith('/mfa/verify')) return Response.json({ token: 'verified', user: staff });
+    assert.equal(options.headers.get('authorization'), 'Bearer verified');
+    return Response.json({ user: staff });
+  };
+  await useAuthStore.getState().verifyStaff('000000');
+  assert.deepEqual(paths, ['/api/auth/mfa/verify', '/api/auth/me']);
+  assert.equal(useAuthStore.getState().staffVerified, true);
+  assert.equal(getPortalToken('client'), 'client-token');
 });
 
 test('platform errors preserve actionable messages without disclosing internal failures', async () => {
@@ -187,6 +367,48 @@ test('downloads use headers, uploads preserve multipart boundaries and accept ga
   assert.equal(await (await documentService.getFile('doc')).text(), 'document');
   await assert.rejects(messageService.getAttachment('/uploads/other/x'));
   await assert.rejects(httpClient.get('https://external.invalid/'));
+});
+
+test('staff draft and publish are separate actions and clients receive the hosted URL only through checkout', async () => {
+  const { billingService } = await load('services/billingService.ts');
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    assert.equal(init.method, 'POST');
+    calls.push(url.slice(url.indexOf('/invoices/')));
+    if (url.endsWith('/checkout')) return Response.json({success:true,mode:'stripe',url:'https://invoice.stripe.com/i/test'});
+    assert.deepEqual(JSON.parse(init.body), {});
+    return Response.json({state: url.endsWith('/draft') ? 'DRAFT' : 'ISSUED'});
+  };
+  assert.equal((await billingService.hostedInvoice('one', 'draft')).state, 'DRAFT');
+  assert.deepEqual(calls, ['/invoices/one/stripe/draft']);
+  assert.equal((await billingService.hostedInvoice('one', 'publish')).state, 'ISSUED');
+  assert.equal(await startCheckout('invoice','one'), 'https://invoice.stripe.com/i/test');
+  assert.deepEqual(calls.slice(1), ['/invoices/one/stripe/publish','/invoices/one/checkout']);
+});
+
+test('only firm admins see the review form and the browser submits no payment status or amounts', async () => {
+  const { InvoiceReview } = await load('components/billing/InvoiceReview.tsx');
+  const { billingService } = await load('services/billingService.ts');
+  const client = createQueryClient();
+  const render = role => renderToStaticMarkup(createElement(QueryClientProvider, {client},
+    createElement(InvoiceReview, {role, invoiceId: 'one', stripeId: 'in_review'})));
+  for (const role of ['CLIENT', 'STAFF', 'BILLING_STAFF', 'SALES', undefined]) {
+    assert.doesNotMatch(render(role), /name="code"/);
+  }
+  for (const role of ['FIRM_ADMIN', 'SUPER_ADMIN']) {
+    const form = render(role);
+    assert.match(form, /in_review/);
+    assert.match(form, /name="code"/);
+    assert.match(form, /Check and release/);
+  }
+  globalThis.fetch = async (url, init) => {
+    assert.ok(url.endsWith('/invoices/one/stripe/resolve-review'));
+    assert.equal(init.method, 'POST');
+    assert.deepEqual(JSON.parse(init.body), {code:'123456'});
+    return Response.json({state: 'PAID'});
+  };
+  assert.deepEqual(await billingService.resolveInvoiceReview('one', '123456'), {state:'PAID'});
+  client.clear();
 });
 
 test('checkout reads the matching server record and never treats a return flag as settlement', async () => {

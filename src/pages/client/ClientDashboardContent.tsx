@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { ClientBalance } from "@/features/billing/ClientBalance";
 import { Link } from "react-router-dom";
 import {
   FileText,
@@ -19,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import {
   useClientProfile,
   useClientDashboardStats,
+  useClientInvoices,
   useClientMatters,
   useActiveClientMatter,
   useClientTasks,
@@ -33,6 +35,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 const ClientDashboardContent = () => {
   const { data: profile, isLoading: profileLoading } = useClientProfile();
   const { data: stats, isLoading: statsLoading } = useClientDashboardStats();
+  const invoices = useClientInvoices();
   const { data: matters } = useClientMatters();
   const { activeMatter: currentMatter, setActiveMatterId } = useActiveClientMatter(matters);
   const { data: clientTasks = [] } = useClientTasks();
@@ -132,7 +135,7 @@ const ClientDashboardContent = () => {
     {
       label: "Balance Due",
       icon: CreditCard,
-      value: `$${(stats?.totalBalance || 0).toLocaleString()}`,
+      value: invoices.isLoading ? 'Loading…' : <ClientBalance invoices={invoices.data} />,
       bg: "bg-gradient-to-br from-[#10b981] via-[#059669] to-[#047857] shadow-lg shadow-emerald-500/20",
     },
   ];

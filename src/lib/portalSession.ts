@@ -1,3 +1,5 @@
+import { endConnectSession } from './connectSession';
+
 export type PortalKind = 'client' | 'firm';
 
 const KEYS: Record<PortalKind, { token: string; user: string; tenantId: string; tenantSlug: string }> = {
@@ -90,6 +92,9 @@ export function persistPortalSession(token: string, user: object) {
   const portalUser = user as { role?: string; user_type?: string; tenant_id?: string | null };
   const portal = portalForUser(portalUser);
   const k = KEYS[portal];
+  if (portal === 'firm' && getPortalToken(portal) !== token && getPortalTenantId(portal) !== portalUser.tenant_id) {
+    endConnectSession();
+  }
   if (getPortalTenantId(portal) !== (portalUser.tenant_id ?? null)) {
     localStorage.removeItem(k.tenantId);
     localStorage.removeItem(k.tenantSlug);
@@ -109,6 +114,7 @@ export function updatePortalStoredUser(user: object) {
 
 export function clearPortalSession(portal: PortalKind = getActivePortal()) {
   if (typeof window === 'undefined') return;
+  if (portal === 'firm') endConnectSession();
   const k = KEYS[portal];
   localStorage.removeItem(k.token);
   localStorage.removeItem(k.user);

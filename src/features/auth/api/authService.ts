@@ -23,6 +23,8 @@ export interface UserProfile {
   user_type?: 'staff' | 'client';
   aal?: string;
   assurance_level?: string;
+  mfa_enrolled?: boolean;
+  mfa_challenge?: boolean;
   user_metadata?: { full_name?: string; [key: string]: unknown };
 }
 
@@ -54,6 +56,12 @@ export const authService = {
 
   getMe: () =>
     httpClient.get<{ user: UserProfile }>('/auth/me'),
+
+  enrollStaff: () =>
+    httpClient.post<{ key: string }>('/auth/mfa/enroll', {}, { skipAuthRefresh: true }),
+
+  verifyStaff: (code: string) =>
+    httpClient.post<AuthResponse>('/auth/mfa/verify', { code }, { skipAuthRefresh: true }),
 
   logout: () =>
     httpClient.post<{ success: boolean }>('/auth/logout', {}, { skipAuthRefresh: true }),

@@ -1,5 +1,5 @@
 import { confirmedAppointment } from "@/features/billing/checkout";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, ArrowLeft, Check, CreditCard, Video, ExternalLink, Copy, CalendarCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,6 @@ import { caseTypeLabels, appointmentTypeLabels } from "@/lib/types";
 import { DISCLAIMERS } from "@/lib/constants";
 import { createAppointment, getUSCISForms } from "@/lib/api";
 import { useMutation, useQuery } from "@tanstack/react-query";
-const PaymentForm = lazy(() => import("@/components/payment/PaymentForm"));
 import billingService from "@/services/billingService";
 import { calculateTotalFee, CONSULTATION_FEES } from "@/lib/consultationFees";
 import { VideoMeetingModal } from "@/components/appointments/VideoMeetingModal";
@@ -182,7 +181,14 @@ const BookingPage = () => {
   const timeZoneName = Intl.DateTimeFormat().resolvedOptions().timeZone || "Local Time";
 
   const { mutate: verifyCheckout, isPending: isVerifyingCheckout } = useMutation({
-    mutationFn: async (id: string) => confirmedBooking(await billingService.verifyStripeSession(id)),
+    mutationFn: async (id: string) => {
+      for (let attempt=0;attempt<12;attempt++) {
+        const result=await billingService.verifyStripeSession(id);
+        if (result?.appointment) return confirmedBooking(result);
+        await new Promise(resolve=>setTimeout(resolve,2500));
+      }
+      throw new Error("Payment confirmation pending");
+    },
     onSuccess: (appointment) => {
       setBookedAppointment(appointment);
 
@@ -310,7 +316,7 @@ const BookingPage = () => {
   });
 
   const bookingMutation = useMutation({
-    mutationFn: async (paymentIntentId?: string) => {
+    mutationFn: async () => {
       const dateTime = buildSelectedDateTime();
       const response = await createAppointment({
         appointmentType: formData.appointmentType,
@@ -322,7 +328,6 @@ const BookingPage = () => {
         email: formData.email,
         phone: formData.phone,
         consultationType: formData.consultationType as "VIDEO" | "IN_PERSON" | "PHONE",
-        paymentIntentId,
         bookingDetails: buildBookingDetails(),
       });
       return confirmedBooking(response as BookingResponse);
@@ -347,8 +352,7 @@ const BookingPage = () => {
           : "Your consultation is confirmed.",
       });
     },
-    onError: (error, paymentIntentId) => {
-      if (paymentIntentId) setNeedsReview(true);
+    onError: (error) => {
 
       toast({
         title: "Error",
@@ -358,18 +362,12 @@ const BookingPage = () => {
     },
   });
 
-  const isSubmitting = isVerifyingCheckout || bookingMutation.isPending;
-
-  const handlePaymentSuccess = (result?: { paymentIntentId?: string; transactionId?: string }) => {
-    const id = result?.paymentIntentId || result?.transactionId;
-    if (!id) {
-      setNeedsReview(true);
-      return;
-    }
-    handleFinalSubmit(id);
-  };
+  const [startingCheckout,setStartingCheckout]=useState(false);
+  const isSubmitting = isVerifyingCheckout || bookingMutation.isPending || startingCheckout;
 
   const handleStripeHostedCheckout = async () => {
+    if (isSubmitting || needsReview) return;
+    setStartingCheckout(true);
     const dateTime = buildSelectedDateTime();
     const res = await billingService.createPublicBookingStripeSession({
       appointmentType: formData.appointmentType,
@@ -387,18 +385,9 @@ const BookingPage = () => {
     window.location.href = res.url;
   };
 
-  const handlePaymentError = (error: string) => {
-    toast({
-      title: "Payment Failed",
-      description: error,
-      variant: "destructive",
-    });
-  };
-
-  const handleFinalSubmit = (paymentIntentId?: string) => {
-    if (isSubmitting || needsReview || (!isFreeConsultation && !paymentIntentId)) return;
-
-    bookingMutation.mutate(paymentIntentId);
+  const handleFinalSubmit = () => {
+    if (isSubmitting || needsReview || !isFreeConsultation) return;
+    bookingMutation.mutate();
   };
 
   const canProceedStep1 = Boolean(formData.appointmentType && practiceArea && formData.applicationType);
@@ -839,26 +828,12 @@ const BookingPage = () => {
                           </Button>
                         </div>
                       ) : (
-                        <Suspense fallback={<div className="py-8 text-center text-sm text-muted-foreground">Loading secure payment form...</div>}>
-                          <PaymentForm
-                            amount={fees.total}
-                            description={`Consultation - ${caseTypeLabels[formData.applicationType as keyof typeof caseTypeLabels]}`}
-                            customerEmail={formData.email}
-                            customerName={formData.name}
-                            breakdown={{
-                              consultationFee: fees.consultationFee,
-                              applicationFee: 0,
-                              feeLabel:
-                                appointmentTypeLabels[
-                                  formData.appointmentType as keyof typeof appointmentTypeLabels
-                                ] || "Consultation Fee",
-                            }}
-                            onStripeHostedCheckout={handleStripeHostedCheckout}
-                            onSuccess={handlePaymentSuccess}
-                            onError={handlePaymentError}
-                            onCancel={() => setStep(3)}
-                          />
-                        </Suspense>
+                        <div className="flex justify-between">
+                          <Button variant="outline" onClick={()=>setStep(3)}>Back</Button>
+                          <Button disabled={isSubmitting} onClick={()=>void handleStripeHostedCheckout().catch(error=>{setStartingCheckout(false);toast({title:"Checkout unavailable",description:error.message,variant:"destructive"});})}>
+                            Continue to secure checkout
+                          </Button>
+                        </div>
                       )}
                     </div>
                   )}

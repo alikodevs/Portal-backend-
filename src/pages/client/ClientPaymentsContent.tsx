@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useClientInvoices } from "@/hooks/useClientData";
 import { useClientPaymentPlans } from "@/hooks/useBilling";
+import { money } from "@/features/billing/balance";
+import { ClientBalance } from "@/features/billing/ClientBalance";
 import { billingService } from "@/services";
 import { Page, PageHeader, EmptyState } from "@/components/shared/page";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -19,11 +21,6 @@ const ClientPaymentsContent = () => {
   const highlightedInvoiceId = params.get("invoice");
 
   const activePlan = plans?.find((p: any) => p.status === "active");
-
-  const totalDue =
-    invoices
-      ?.filter((inv) => inv.status === "DUE" || inv.status === "OVERDUE")
-      .reduce((sum, inv) => sum + Number(inv.amount), 0) || 0;
 
   const paidInvoices = invoices?.filter((inv) => inv.status === "PAID") || [];
   const unpaidInvoices =
@@ -49,7 +46,7 @@ const ClientPaymentsContent = () => {
               Total Balance Due
             </p>
             <p className="mt-1 text-3xl md:text-4xl font-extrabold text-foreground tracking-tight tabular-nums">
-              ${totalDue.toLocaleString()}
+              <ClientBalance invoices={invoices} />
             </p>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shadow-xs shrink-0">
@@ -131,9 +128,9 @@ const ClientPaymentsContent = () => {
                   <div className="flex items-center gap-3">
                     <div className="text-right">
                       <div className="text-lg font-semibold tabular-nums">
-                        ${Number(invoice.amount).toLocaleString()}
+                        {invoice.hosted_state === 'REVIEW' ? 'Balance pending review' : money(invoice.remaining_cents, invoice.currency)}
                       </div>
-                      <StatusBadge status={invoice.status || "DUE"} />
+                      {invoice.hosted_state !== 'REVIEW' && <StatusBadge status={invoice.status || "DUE"} />}
                     </div>
                     <Button variant="outline" size="sm" asChild>
                       <ProtectedFileButton receipt fileName="Receipt" load={() => billingService.getReceipt(invoice.id)}>
@@ -143,18 +140,21 @@ const ClientPaymentsContent = () => {
                     </Button>
                     <Button
                       size="sm"
-                      disabled={busy}
+                      disabled={busy || !invoice.currency || !(Number(invoice.remaining_cents) > 0) ||
+                        (!!invoice.hosted_state && (invoice.hosted_state !== 'ISSUED' || !invoice.hosted_available))}
                       onClick={() => handlePayNow(invoice.id)}
                       className="btn-gold font-bold rounded-xl shadow-xs"
                     >
                       {payingId === invoice.id && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-                      Pay Now
+                      {invoice.hosted_state === 'ISSUED' ? 'Open Stripe invoice'
+                        : invoice.hosted_state === 'REVIEW' ? 'Under review'
+                        : invoice.hosted_state ? 'Awaiting issue' : 'Pay Now'}
                     </Button>
                   </div>
                 </div>
               ))}
               <p className="text-xs text-muted-foreground text-center pt-2">
-                Secure card payments processed by Stripe. Test card: 4242 4242 4242 4242
+                Secure payments processed by Stripe.
               </p>
             </div>
           )}
@@ -188,9 +188,10 @@ const ClientPaymentsContent = () => {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-semibold tabular-nums">
-                    ${Number(invoice.amount).toLocaleString()}
+                    {money(Math.round(Number(invoice.amount) * 100), invoice.currency)}
                   </span>
                   <StatusBadge status="PAID" />
+                  {invoice.hosted_state === 'REVIEW' && <span className="text-sm">Under review</span>}
                   <Button variant="outline" size="sm" asChild>
                     <ProtectedFileButton receipt fileName="Receipt" load={() => billingService.getReceipt(invoice.id)}>
                       <FileText className="h-3.5 w-3.5 mr-1.5" />

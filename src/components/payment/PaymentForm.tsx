@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { publicTenantSlug } from "@/shared/api/config";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CreditCard, Lock, ExternalLink, Loader2 } from "lucide-react";
-import { loadStripe, type Stripe, type StripeCardElement } from "@stripe/stripe-js";
+import { loadStripe, type StripeCardElement } from "@stripe/stripe-js";
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,16 +31,6 @@ interface PaymentFormProps {
     applicationFee?: number;
     feeLabel?: string;
   };
-}
-
-let stripePromiseCache: Promise<Stripe | null> | null = null;
-function getStripePromise(publishableKey?: string) {
-  const key = publishableKey || import.meta.env.VITE_STRIPE_PUBLIC_KEY || "";
-  if (!key) return null;
-  if (!stripePromiseCache) {
-    stripePromiseCache = loadStripe(key);
-  }
-  return stripePromiseCache;
 }
 
 function StripeInlineCardInner({
@@ -284,11 +275,15 @@ function StripeInlineCardInner({
 
 const PaymentForm = (props: PaymentFormProps) => {
   const config = useQuery({
-    queryKey: ["payments", "stripe", "config"],
+    queryKey: ["payments", "stripe", "config", publicTenantSlug()],
     queryFn: billingService.getStripeConfig,
     staleTime: 5 * 60_000,
     retry: false,
   });
+  const { publishableKey, stripeAccount, configured } = config.data ?? {};
+  const stripePromise = useMemo(() => configured && publishableKey
+    ? loadStripe(publishableKey, stripeAccount ? { stripeAccount } : {}) : null,
+    [configured, publishableKey, stripeAccount]);
   if (!config.isPending && (!config.data?.configured || !config.data.publishableKey)) {
     return (
       <p role="alert" className="p-6 text-sm text-destructive">
@@ -296,8 +291,6 @@ const PaymentForm = (props: PaymentFormProps) => {
       </p>
     );
   }
-
-  const stripePromise = config.isPending ? null : getStripePromise(config.data?.publishableKey);
 
   if (!stripePromise) {
     return (
@@ -311,7 +304,7 @@ const PaymentForm = (props: PaymentFormProps) => {
   }
 
   return (
-    <Elements stripe={stripePromise}>
+    <Elements key={stripeAccount || publishableKey} stripe={stripePromise}>
       <StripeInlineCardInner {...props} />
     </Elements>
   );

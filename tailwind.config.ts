@@ -4,7 +4,10 @@ import { ppPreset } from "./src/styles/marketing-preset";
 export default {
   presets: [ppPreset as Config],
   darkMode: ["class"],
-  content: ["./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
+  content: {
+    relative: true,
+    files: ["./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
+  },
   prefix: "",
   theme: {
     container: {

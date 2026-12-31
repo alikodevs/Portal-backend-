@@ -17,7 +17,7 @@ type Partner = {
 
 type Commission = {
   id: string;
-  affiliate: { adminUser: { fullName: string }; stripeOnboardingComplete: boolean };
+  affiliate: { adminUser: { fullName: string };  };
   firm: { name: string };
   status: string;
   commissionAmount: string | number;
@@ -27,7 +27,7 @@ type SalesApplication = { id: string; fullName: string; email: string; createdAt
 function PartnerSettings({ partner, rate, close }: { partner?: Partner; rate: number; close: () => void }) {
   const qc = useQueryClient();
   const [value, setValue] = useState(String(rate));
-  const [mode, setMode] = useState(partner?.payoutMode ?? "ADMIN_APPROVAL");
+  const [mode, setMode] = useState("ADMIN_APPROVAL");
   const [status, setStatus] = useState(partner?.status ?? "ACTIVE");
   const save = useMutation({
     mutationFn: () => partner
@@ -48,7 +48,7 @@ function PartnerSettings({ partner, rate, close }: { partner?: Partner; rate: nu
             <option value="ACTIVE">Active</option><option value="SUSPENDED">Suspended</option>
           </Select></Field>
           <Field label="Payout mode" htmlFor="partner-mode"><Select id="partner-mode" value={mode} onChange={e => setMode(e.target.value)}>
-            <option value="ADMIN_APPROVAL">Admin approval</option><option value="INSTANT_SPLIT">Automatic Stripe transfer on payment</option>
+            <option value="ADMIN_APPROVAL">Admin approval</option>
           </Select></Field>
         </>}
       </form>
@@ -61,9 +61,9 @@ export default function SalesTeam() {
   const qc = useQueryClient();
   const toast = useToast();
   const [editing, setEditing] = useState<Partner | "default" | null>(null);
-  const commissions = useQuery({ queryKey: ["platform", "commissions"], queryFn: () => api<{ data: Commission[]; defaultRate: number; stripeMode: "test" | "live" | null }>("/commissions") });
+  const commissions = useQuery({ queryKey: ["platform", "commissions"], queryFn: () => api<{ data: Commission[]; defaultRate: number }>("/commissions") });
   const update = useMutation({
-    mutationFn: ({ id, action }: { id: string; action: string }) => api(`/commissions/${id}/${action}`, { method: action === "reverse" ? "POST" : "PATCH" }),
+    mutationFn: ({ id, action, reference }: { id: string; action: string; reference?: string }) => api(`/commissions/${id}/${action}`, { method: action === "reverse" ? "POST" : "PATCH", body: reference ? { payout_reference: reference } : {} }),
     onSuccess: () => { void commissions.refetch(); toast("Commission updated"); },
     onError: (error: Error) => toast(error.message, "error"),
   });
@@ -132,20 +132,19 @@ export default function SalesTeam() {
       )}
       <Card className="mt-4">
         <h2 className="font-bold">Commissions</h2>
-        {commissions.data && commissions.data.stripeMode !== "live" && <p className="mt-2 text-sm text-sub">
-          {commissions.data.stripeMode === "test" ? "Stripe test mode is active. Transfers use test funds." : "Stripe payouts are disabled until the platform administrator configures Stripe."}
-        </p>}
+        <p className="mt-2 text-sm text-sub">Record a payout only after the external payment is complete.</p>
         {commissions.error ? <ErrorNote error={commissions.error} /> : !commissions.data ? <Skeleton className="h-20" /> :
           !commissions.data.data.length ? <Empty title="No commissions yet" text="Commissions appear after verified payments on referred subscriptions." /> :
           commissions.data.data.map(c => <div key={c.id} className="flex flex-wrap items-center gap-4 border-b border-line py-3 text-sm">
             <span className="flex-1">{c.affiliate.adminUser.fullName} · {c.firm.name}</span>
             <b>${Number(c.commissionAmount).toFixed(2)}</b><StatusBadge status={c.status} />
             {c.status === "PENDING" && <Button size="sm" disabled={update.isPending} onClick={() => update.mutate({ id:c.id, action:"approve" })}>Approve</Button>}
-            {c.status === "APPROVED" && <Button size="sm" disabled={update.isPending || !commissions.data?.stripeMode || !c.affiliate.stripeOnboardingComplete} onClick={() => {
-              if (window.confirm(`Transfer $${c.commissionAmount} to ${c.affiliate.adminUser.fullName} through Stripe?`)) update.mutate({ id:c.id, action:"pay" });
-            }}>Pay with Stripe</Button>}
-            {c.status !== "REVERSED" && <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => {
-              if (window.confirm("Reverse this commission and any associated Stripe transfer?")) update.mutate({ id:c.id, action:"reverse" });
+            {c.status === "APPROVED" && <Button size="sm" disabled={update.isPending} onClick={() => {
+              const reference = window.prompt("External payment reference")?.trim();
+              if (reference) update.mutate({ id:c.id, action:"pay", reference });
+            }}>Record payout</Button>}
+            {!["REVERSED","PAID"].includes(c.status) && <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => {
+              if (window.confirm("Reverse this unpaid commission?")) update.mutate({ id:c.id, action:"reverse" });
             }}>Reverse</Button>}
           </div>)}
       </Card>

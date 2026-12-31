@@ -21,6 +21,7 @@ interface AuthState {
   loading: boolean;
   status: AuthStatus;
   staffVerified: boolean;
+  verifyStaff: (code: string) => Promise<void>;
   isStaff: boolean;
   isClient: boolean;
   signIn: (email: string, password?: string) => Promise<{ error: Error | null }>;
@@ -115,6 +116,18 @@ export const useAuthStore = create<AuthState>((set, get) => {
         if (attempt !== revision || portal !== getActivePortal()) return;
         set(anonymous(getPortalToken(portal) ? 'error' : 'signed_out'));
       }
+    },
+
+    verifyStaff: async (code) => {
+      const { token, user } = get();
+      const attempt = revision;
+      if (!token || !user?.mfa_challenge || !get().isStaff) throw new Error('Sign in again to continue.');
+      const verified = await authService.verifyStaff(code);
+      if (attempt !== revision || getActivePortal() !== 'firm' || token !== getPortalToken('firm')) return;
+      if (!verified.token || verified.user?.id !== user.id || verified.user?.tenant_id !== user.tenant_id ||
+          !hasStaffAssurance(verified.user)) throw new Error('The server could not confirm this staff session.');
+      persistPortalSession(verified.token, verified.user);
+      await get().initAuth();
     },
 
     signIn: (email, password) => authenticate(() => authService.login(email, password)),

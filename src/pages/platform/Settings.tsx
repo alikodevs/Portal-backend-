@@ -9,7 +9,11 @@ type Settings = {
   leadNotifyEmails: string[]; supportEmail: string; foundingPlaces: number; foundingDiscountPercent: number; foundingDiscountMonths: number;
   trialDays: number; stripeFoundingCouponId: string; sendLeadAutoReply: boolean;
 };
-type Res = { settings: Settings; integrations: { stripe: boolean; stripeMode?: "test" | "live" | null; stripeWebhook: boolean; stripeTax: boolean; email: boolean; mailFrom: string; siteUrl: string; adminUrl: string } };
+type Res = {
+  settings: Settings;
+  capabilities?: { firmPaymentHealth?: boolean };
+  integrations: { stripe: boolean; stripeMode?: "test" | "live" | null; stripeWebhook: boolean; stripeTax: boolean; email: boolean; mailFrom: string; siteUrl: string; adminUrl: string };
+};
 
 export default function SettingsPage() {
   const can = useCan();
@@ -75,15 +79,25 @@ function Platform() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title="Service settings" sub="These settings come from the subscription server. Delivery and payment status are checked separately." />
+        <CardHeader title="Service settings" sub="These settings apply to the platform account. Delivery and payment status are checked separately." />
         <ul className="space-y-2.5 text-sm">
           <Svc ok={i.stripe} label={i.stripeMode ? `Stripe payments (${i.stripeMode} mode)` : "Stripe payments"} off="Add STRIPE_SECRET_KEY to turn on checkout links and the billing portal." />
-          <Svc ok={i.stripeWebhook} label="Stripe updates (webhook)" off="Register /api/platform/webhooks/stripe and set STRIPE_PLATFORM_WEBHOOK_SECRET to sync payments and cancellations." />
+          <Svc ok={i.stripeWebhook} label="Stripe updates (webhook)" off="Register the platform token at /webhooks/stripe/:endpointToken and set STRIPE_PLATFORM_WEBHOOK_SECRET to sync payments and cancellations." />
           <Svc ok={i.stripeTax} label="Stripe Tax" off="Off. Enable with STRIPE_TAX=true after configuring tax in Stripe." />
           <Svc ok={i.email} label={`Email (from ${i.mailFrom})`} off="Add SMTP settings so invitations, lead alerts and support replies are emailed." />
           {i.email && PERSONAL_MAIL.test(i.mailFrom) && <Svc ok={false} label="Sender address" off="Email goes out from a personal mailbox. Set MAIL_FROM and SMTP to an address on your company domain (with SPF and DKIM), so mail isn't marked as spam." />}
         </ul>
       </Card>
+      {write && (
+        <Card>
+          <CardHeader title="Firm payment health" />
+          {q.data.capabilities?.firmPaymentHealth === true ? (
+            <FirmPaymentHealth />
+          ) : (
+            <Notice>Firm payment monitoring requires the shared-database platform service. This server only reports platform payment settings.</Notice>
+          )}
+        </Card>
+      )}
       <Card>
         <CardHeader title="Platform defaults" sub={write ? undefined : "Only an owner can change these."} />
         <fieldset disabled={!write} className="grid gap-4 sm:grid-cols-2">
@@ -167,5 +181,59 @@ function Account() {
         <Field className="mt-4" label="Your password" htmlFor="op" error={disable.error ? (disable.error as Error).message : undefined}><Input id="op" type="password" autoComplete="current-password" value={offPw} onChange={(e) => setOffPw(e.target.value)} /></Field>
       </Modal>
     </div>
+  );
+}
+
+type FirmHealth = {
+  firm: string;
+  environment: string | null;
+  connection_type: string | null;
+  card_status: string | null;
+  payout_status: string | null;
+  verified_at: string | null;
+  last_event_at: string | null;
+  state: string;
+  pending: number;
+  failed: number;
+  discrepancies: number | null;
+};
+
+function FirmPaymentHealth() {
+  const [page, setPage] = useState(1);
+  const health = useQuery({
+    queryKey: ["platform", "stripe-health", page],
+    queryFn: ({ signal }) => api<FirmHealth[]>("/settings/stripe-health", { query: { page }, signal }),
+    refetchInterval: 60_000,
+  });
+  return (
+    <>
+      <p className="mb-2 text-sm text-sub">Reconciliation checks outstanding firm payments, including payments older than 24 hours.</p>
+      {health.error ? (
+        <ErrorNote error={health.error} retry={() => void health.refetch()} />
+      ) : !health.data ? (
+        <Skeleton className="h-16" />
+      ) : health.data.length === 0 ? (
+        <p>{page === 1 ? "No firm Stripe accounts connected yet." : "No more accounts."}</p>
+      ) : health.data.map((row, index) => (
+        <div className="border-b py-2 text-sm" key={index}>
+          <b>{row.firm}</b> · {row.environment || "No account"} · {row.state}
+          {row.connection_type === "CONNECT" && (
+            <p>Stripe Connect · Cards {row.card_status || "unverified"} · Payouts {row.payout_status || "unverified"}</p>
+          )}
+          {row.environment && <>
+            <p>{row.pending} pending · {row.failed} failed ·{" "}
+              {row.discrepancies === null ? "Awaiting reconciliation" : `${row.discrepancies} discrepancies`}</p>
+            <p>Last checked {row.verified_at ? new Date(row.verified_at).toLocaleString() : "never"} · Last event{" "}
+              {row.last_event_at ? new Date(row.last_event_at).toLocaleString() : "none"}</p>
+          </>}
+        </div>
+      ))}
+      {(page > 1 || health.data?.length === 25) && (
+        <div className="mt-3 flex gap-2">
+          <Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+          <Button disabled={health.data?.length !== 25} onClick={() => setPage(page + 1)}>Next</Button>
+        </div>
+      )}
+    </>
   );
 }
