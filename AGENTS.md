@@ -7,3 +7,17 @@
 - Unconnected paid booking must fail closed without creating appointments; never use browser payment callbacks or simulated card processing as payment evidence.
 - Module permissions resolve through protected role grants and AAL2 database functions; ethical walls are restrictive policies on matters and related records, including document storage.
 - Staff invitations are accepted only by the matching verified email through a server-side, expiring, single-use lifecycle; share links explicitly until transactional email delivery is connected.
+
+## Agent skills
+
+### Issue tracker
+
+Track specs and tickets locally in `.scratch/<feature-slug>/`. See [issue tracking](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Use the five default labels in each ticket's status field. See [triage labels](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Use the [glossary map](GLOSSARY-MAP.md) for separate platform and firm terminology. See [domain documentation](docs/agents/domain.md) for architecture decisions.
