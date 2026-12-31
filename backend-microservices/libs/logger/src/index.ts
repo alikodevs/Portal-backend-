@@ -47,7 +47,8 @@ export class CorrelationIdMiddleware implements NestMiddleware {
     const correlationId =
       (req.headers['x-correlation-id'] as string) ||
       `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    const tenantId = (req.headers['x-tenant-id'] as string) || '';
+    // Correlation middleware runs before authentication. Bind tenant scope only after verification.
+    const tenantId = '';
 
     req.headers['x-correlation-id'] = correlationId;
     res.setHeader('X-Correlation-ID', correlationId);

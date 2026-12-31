@@ -86,5 +86,5 @@ model ProcessedEvent {
   eventId     String   @id @map("event_id") @db.Uuid
   processedAt DateTime @default(now()) @map("processed_at")
 
-  @@map("processed_events")
+  @@map("communication_processed_events")
 }

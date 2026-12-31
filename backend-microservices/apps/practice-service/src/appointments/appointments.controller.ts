@@ -58,7 +58,7 @@ export class AppointmentsController {
       throw new ConflictException('Appointment is closed');
   }
 
-  private async billing<T>(action: 'checkout' | 'refund', appt: Appointment & { lead?: { email: string } }) {
+  private async billing<T>(action: 'checkout' | 'refund', appt: Appointment & { lead?: { email: string } | null }) {
     return callService<T>(
       (process.env.BILLING_SERVICE_URL || 'http://127.0.0.1:3004') + '/internal/appointments/' + action,
       {
@@ -154,6 +154,7 @@ export class AppointmentsController {
   async create(@Req() req: any, @Body() dto: CreateAppointmentDto) {
     const tenantId = req.user?.tenant_id || req.headers['x-tenant-id'];
     const clientId = this.isClient(req.user) ? req.user.id : (dto.client_id ?? null);
+    const consultationFee = dto.consultation_fee ?? 0;
 
     const appt = await this.prisma.$transaction(async (tx) => {
       const dateTime = futureSlot(dto.date_time);
@@ -168,9 +169,9 @@ export class AppointmentsController {
           appointmentType: dto.appointment_type as any,
           dateTime,
           consultationType: dto.consultation_type || 'VIDEO',
-          consultationFee: dto.consultation_fee ?? 0,
-          status: dto.consultation_fee > 0 ? 'ACCEPTED_PENDING_PAYMENT' : 'BOOKED',
-          meetingLink: dto.consultation_fee > 0 ? null : meetingLink(dto.consultation_type || 'VIDEO'),
+          consultationFee,
+          status: consultationFee > 0 ? 'ACCEPTED_PENDING_PAYMENT' : 'BOOKED',
+          meetingLink: consultationFee > 0 ? null : meetingLink(dto.consultation_type || 'VIDEO'),
           clientNote: dto.client_note ?? null,
           uscisFormCode: dto.uscis_form_code ?? null,
         },
@@ -360,10 +361,13 @@ export class AppointmentsController {
       (appt.paymentStatus === 'PAID' &&
         Number(appt.consultationFee) > 0 &&
         appt.dateTime.getTime() - Date.now() >= 86400000);
-    let updated = await this.prisma.appointment.update({
-      where: { id, status: appt.status, paymentId: appt.paymentId },
-      data: { status: 'CANCELLED', ...(eligible ? { paymentStatus: 'REFUND_PENDING' } : {}) },
-    });
+    // A concurrent webhook may already have completed the refund during a retry.
+    let updated = retry
+      ? appt
+      : await this.prisma.appointment.update({
+          where: { id, status: appt.status, paymentId: appt.paymentId },
+          data: { status: 'CANCELLED', ...(eligible ? { paymentStatus: 'REFUND_PENDING' } : {}) },
+        });
     if (eligible && appt.paymentId && appt.invoiceId) {
       const refund = await this.billing<{ status: string }>('refund', appt);
       if (refund.status === 'REFUNDED')

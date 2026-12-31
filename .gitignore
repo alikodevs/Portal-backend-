@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+backend-microservices/.nx/
 *.local
 
 # Editor directories and files
@@ -39,3 +40,7 @@ cpanel-backend-deploy.zip
 cpanel-admin-public_html.zip
 .cpanel-stage/
 backend/ccess
+backend-microservices/.secrets/
+
+# Local skill specs and issue tracker
+/.scratch/

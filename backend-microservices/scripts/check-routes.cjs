@@ -62,6 +62,9 @@ async function check() {
       await mod.close();
     }
   }
+  // The shared ingress authenticates the tenant by its endpoint-specific signing secret.
+  if (!endpoints.has('POST /webhooks/stripe/:token')) throw Error('Missing Stripe ingress');
+  legacy.delete('POST /api/payments/stripe/webhook');
   const missing = [...legacy].filter((entry) => !endpoints.has(entry));
   console.log({ legacy: legacy.size, missing });
   if (missing.length) process.exitCode = 1;

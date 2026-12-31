@@ -21,14 +21,19 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { IsBoolean, IsIn, IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsEmail, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 import * as bcrypt from 'bcrypt';
 import { getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { Public } from '@workspace/auth';
+import { AllowStaffChallenge, Public } from '@workspace/auth';
+import { StaffMfa } from './staff-mfa';
 import { EventBusService } from '@workspace/event-bus';
 import { DomainEvents } from '@workspace/contracts';
 import { PrismaService } from '../prisma/prisma.service';
+
+class StaffCodeDto {
+  @IsString() @Matches(/^[0-9]{6}$/) code!: string;
+}
 
 class LoginDto {
   @IsEmail() email!: string;
@@ -109,15 +114,7 @@ export class AuthController {
           data: { passwordHash: await bcrypt.hash(dto.password, 10) },
         });
       }
-      const token = await this.jwtService.signAsync({
-        id: profile.id,
-        email: profile.email,
-        role: profile.role,
-        permissions: profile.permissions,
-        tenant_id: tenant.id,
-        user_type: 'staff',
-      });
-      return { success: true, token, user: { ...portalFields(profile), user_type: 'staff' } };
+      return this.staffMfa.issue(profile);
     }
 
     const client = await this.prisma.client.findFirst({
@@ -320,15 +317,7 @@ export class AuthController {
     if (dto.portal === 'staff') {
       const profile = await this.prisma.profile.findFirst({ where: { tenantId: tenant.id, email } });
       if (!profile) throw new UnauthorizedException('Staff account not found');
-      const token = await this.jwtService.signAsync({
-        id: profile.id,
-        email,
-        role: profile.role,
-        permissions: profile.permissions,
-        tenant_id: tenant.id,
-        user_type: 'staff',
-      });
-      return { success: true, token, user: { ...portalFields(profile), user_type: 'staff' } };
+      return this.staffMfa.issue(profile);
     }
 
     let client = await this.prisma.client.findFirst({ where: { tenantId: tenant.id, email } });
@@ -365,13 +354,29 @@ export class AuthController {
     };
   }
 
+  private get staffMfa() {
+    return new StaffMfa(this.prisma, this.jwtService);
+  }
+
+  @AllowStaffChallenge()
+  @Post('mfa/enroll')
+  enrollStaff(@Req() req: any, @Res({ passthrough: true }) res: any) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.staffMfa.enroll(req.user);
+  }
+
+  @AllowStaffChallenge()
+  @Post('mfa/verify')
+  verifyStaff(@Req() req: any, @Body() dto: StaffCodeDto) {
+    return this.staffMfa.verify(req.user, dto.code);
+  }
+
+  @AllowStaffChallenge()
   @Get('me')
   async getMe(@Req() req: any) {
     const where = { id: req.user.id, tenantId: req.user.tenant_id };
-    const client = req.user.user_type === 'client';
-    const row = client
-      ? await this.prisma.client.findFirst({ where })
-      : await this.prisma.profile.findFirst({ where });
+    if (req.user.user_type !== 'client') return this.staffMfa.current(req.user);
+    const row = await this.prisma.client.findFirst({ where });
     if (!row) throw new UnauthorizedException('Account no longer available');
     return { success: true, user: { role: req.user.role, ...portalFields(row), user_type: req.user.user_type } };
   }
@@ -423,6 +428,7 @@ export class AuthController {
     return { ...(await this.getMe(req)), avatar_url: avatarUrl };
   }
 
+  @AllowStaffChallenge()
   @Post('logout')
   async logout() {
     return { success: true, message: 'Logged out' };

@@ -37,6 +37,10 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
     try {
       const user = await this.jwtService.verifyAsync(rawToken);
+      if (user.user_type === 'staff' && user.aal !== 'aal2') {
+        client.disconnect(true);
+        return;
+      }
       client.data.user = user;
       const tenantId = user.tenant_id;
       if (tenantId) {

@@ -1,5 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "strict": true,
+    "types": ["node", "jest"]
+  },
   "include": ["apps/**/*", "libs/**/*", "scripts/**/*"],
   "exclude": ["node_modules", "dist", "tmp"]
 }

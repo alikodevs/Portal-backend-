@@ -29,3 +29,5 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     });
   }
 }
+
+export { TenantSecrets } from './tenant-secrets';

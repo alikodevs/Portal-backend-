@@ -35,11 +35,11 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     return queue;
   }
 
-  registerWorker(name: string, processor: (job: Job) => Promise<void>): Worker {
+  registerWorker(name: string, processor: (job: Job) => Promise<void>, concurrency = 1): Worker {
     if (!this.connection) {
       this.onModuleInit();
     }
-    const worker = new Worker(name, processor, { connection: this.connection as any });
+    const worker = new Worker(name, processor, { concurrency, connection: this.connection as any });
     this.workers.push(worker);
     return worker;
   }

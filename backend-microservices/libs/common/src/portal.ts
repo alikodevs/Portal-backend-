@@ -57,7 +57,7 @@ export async function publicFirm(headers: Record<string, unknown>) {
   return data;
 }
 
-export function resolveBookingClient(tenantId: string, lead: { email: string; fullName: string; phone?: string }) {
+export function resolveBookingClient(tenantId: string, lead: { email: string; fullName: string; phone?: string | null }) {
   const base = process.env.USER_SERVICE_URL || 'http://127.0.0.1:3001';
   return callService<{ id: string; fullName: string }>(base + '/internal/clients/resolve', {
     method: 'POST',

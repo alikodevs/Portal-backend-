@@ -1,0 +1,30 @@
+name: serawit-stripe-local
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: serawitlaw_shared
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:?Initialize the local sandbox first}
+    ports: ["127.0.0.1:56458:5432"]
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d serawitlaw_shared"]
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:56459:6379"]
+    volumes: ["queues:/data"]
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    hostname: stripe-local-mq
+    environment:
+      RABBITMQ_DEFAULT_USER: stripe_local
+      RABBITMQ_DEFAULT_PASS: ${LOCAL_MQ_PASSWORD:?Initialize the local sandbox first}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+    ports: ["127.0.0.1:56460:5672"]
+    volumes: ["mq:/var/lib/rabbitmq"]
+volumes:
+  pg:
+  queues:
+  mq:

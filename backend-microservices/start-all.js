@@ -5,6 +5,7 @@ const services = [
   { name: 'practice-service', cmd: 'npx', args: ['nx', 'serve', 'practice-service'] },
   { name: 'communication-service', cmd: 'npx', args: ['nx', 'serve', 'communication-service'] },
   { name: 'billing-service', cmd: 'npx', args: ['nx', 'serve', 'billing-service'] },
+  { name: 'platform-service', cmd: 'npx', args: ['nx', 'serve', 'platform-service'] },
   { name: 'api-gateway', cmd: 'npx', args: ['nx', 'serve', 'api-gateway'] },
 ];
 

@@ -20,7 +20,7 @@ export class PaymentPlansController {
 
   @Get('plans')
   async getPlans(@Req() req: any) {
-    const tenantId = req.user?.tenant_id || req.headers['x-tenant-id'];
+    const tenantId = req.user.tenant_id;
     const plans = await this.prisma.paymentPlan.findMany({
       where: { tenantId, ...(req.user?.role === 'CLIENT' ? { clientId: req.user.id } : {}) },
       include: { invoices: true },
@@ -32,7 +32,7 @@ export class PaymentPlansController {
   @Post('plans')
   @RequirePermission('manage_billing')
   async createPlan(@Req() req: any, @Body() dto: CreatePaymentPlanDto) {
-    const tenantId = req.user?.tenant_id || req.headers['x-tenant-id'];
+    const tenantId = req.user.tenant_id;
     const plan = await this.prisma.paymentPlan.create({
       data: {
         tenantId,
@@ -50,7 +50,7 @@ export class PaymentPlansController {
 
   @Get('reminders')
   async getReminders(@Req() req: any) {
-    const tenantId = req.user?.tenant_id || req.headers['x-tenant-id'];
+    const tenantId = req.user.tenant_id;
     const reminders = await this.prisma.paymentReminder.findMany({
       where: { tenantId, ...(req.user?.role === 'CLIENT' ? { clientId: req.user.id } : {}) },
       orderBy: { scheduledDate: 'asc' },

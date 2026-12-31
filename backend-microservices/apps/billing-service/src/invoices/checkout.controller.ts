@@ -20,6 +20,9 @@ import { bookingKey, portalFields } from '@workspace/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StripeService } from '../payments/stripe.service';
 import { frontendUrl, remainingCents, SettlementService } from '../payments/settlement.service';
+import { HostedInvoices } from './hosted-invoices';
+import { resolveHostedReview } from './hosted-review';
+import { StripeAdmin } from '../payments/stripe-admin';
 
 class InvoiceUpdate {
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) amount?: number;
@@ -40,8 +43,8 @@ export class CheckoutController {
     private readonly stripe: StripeService,
   ) {}
 
-  private async lookup(user: any, id: string) {
-    if (!isUUID(id)) throw new BadRequestException('Invoice ID required');
+  private async lookup(user: any, id: string | undefined) {
+    if (!id || !isUUID(id)) throw new BadRequestException('Invoice ID required');
     const client = user.role === 'CLIENT' || user.user_type === 'client';
     const invoice = await this.prisma.invoice.findFirst({
       where: { id, tenantId: user.tenant_id, ...(client ? { clientId: user.id } : {}) },
@@ -51,12 +54,43 @@ export class CheckoutController {
     return invoice;
   }
 
+  @Post(':id/stripe/draft')
+  @RequirePermission('manage_billing')
+  async draft(@Req() req: any, @Param('id') id: string) {
+    if (req.user.user_type !== 'staff' || req.user.aal !== 'aal2') throw new ForbiddenException();
+    return new HostedInvoices(this.stripe,this.prisma).draft(await this.lookup(req.user,id));
+  }
+
+  @Post(':id/stripe/publish')
+  @RequirePermission('manage_billing')
+  async publish(@Req() req: any, @Param('id') id: string) {
+    if (req.user.user_type !== 'staff' || req.user.aal !== 'aal2') throw new ForbiddenException();
+    return new HostedInvoices(this.stripe,this.prisma).publish(await this.lookup(req.user,id));
+  }
+
+  @Post(':id/stripe/resolve-review')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermission('manage_billing')
+  async resolveReview(@Req() req: any, @Param('id') id: string, @Body() body: { code: string }) {
+    if (!isUUID(id)) throw new BadRequestException('Invoice ID required');
+    const store = this.stripe.store;
+    const tenant = await new StripeAdmin(store).authorize(req, body?.code, 'invoice-review-check:' + id);
+    const invoice = await this.lookup(req.user, id);
+    if (invoice.tenantId !== tenant) throw new ForbiddenException();
+    return resolveHostedReview(store, invoice, req.user.id);
+  }
+
   @Post(['checkout', ':id/checkout'])
+  @Header('Cache-Control','no-store')
   async checkout(@Req() req: any, @Param('id') id: string, @Body() body?: { invoice_id?: string }) {
     const invoice = await this.lookup(req.user, id || body?.invoice_id);
     const amountCents = remainingCents(invoice);
     if (amountCents <= 0 || !['DUE', 'OVERDUE'].includes(invoice.status)) {
       throw new ConflictException('No outstanding balance');
+    }
+    if (invoice.stripeInvoiceId) {
+      if (req.user.user_type !== 'client' || req.user.id !== invoice.clientId) throw new ForbiddenException();
+      return new HostedInvoices(this.stripe,this.prisma).checkout(invoice);
     }
     const base = frontendUrl() + '/client/payments?invoice=' + invoice.id;
     const result = await this.stripe.createCheckoutSession({
@@ -112,6 +146,7 @@ export class CheckoutController {
   @RequirePermission('manage_billing')
   async update(@Req() req: any, @Param('id') id: string, @Body() dto: InvoiceUpdate) {
     const invoice = await this.lookup(req.user, id);
+    if (invoice.stripeInvoiceId) throw new ConflictException('This invoice is managed by Stripe.');
     if (dto.status && !['DUE', 'OVERDUE', 'VOID'].includes(dto.status)) {
       throw new BadRequestException('Use payments to settle an invoice');
     }
@@ -142,6 +177,7 @@ export class CheckoutController {
         status: { not: 'PAID' },
         payments: { none: {} },
         stripeCheckoutSessionId: null,
+        stripeInvoiceId: null,
       },
     });
     if (!deleted.count) throw new ConflictException('Cannot delete an invoice with checkout or payment history');
@@ -172,31 +208,7 @@ export class AppointmentBillingController {
     },
   ) {
     if (key !== bookingKey()) throw new ForbiddenException();
-    const { intentId, tenantId, clientId, appointmentId, amountCents } = data;
-    const intent = await this.stripe.retrieveIntent(intentId);
-    if (
-      intent.status !== 'succeeded' ||
-      intent.amount_received !== amountCents ||
-      intent.currency !== 'usd' ||
-      intent.metadata.tenantId !== tenantId ||
-      intent.metadata.kind !== 'inline-booking' ||
-      !intent.metadata.email ||
-      intent.metadata.email !== data.email
-    ) {
-      throw new BadRequestException('Payment could not be verified for this booking');
-    }
-    if (!appointmentId) return { verified: true };
-    if (!clientId) throw new BadRequestException('Client required');
-    const payment = await this.settlements.record({
-      tenantId,
-      appointmentId,
-      clientId,
-      amount: amountCents / 100,
-      currency: 'USD',
-      provider: 'STRIPE',
-      reference: intent.id,
-    });
-    return { invoiceId: payment.invoiceId, paymentId: payment.id };
+    throw new BadRequestException('Use hosted booking checkout');
   }
 
   @Post('checkout')
@@ -265,7 +277,7 @@ export class AppointmentBillingController {
     if (!payment?.providerPaymentId?.startsWith('pi_'))
       throw new ConflictException('Manual refund review required');
     if (payment.status === 'REFUNDED') return { status: 'REFUNDED' };
-    const refund = await this.stripe.refundAppointment(payment.providerPaymentId, appointmentId);
+    const refund = await this.stripe.refundAppointment(tenantId, payment.providerPaymentId, appointmentId);
     if (refund.status !== 'succeeded') return { status: 'REFUND_PENDING' };
     await this.prisma.payment.update({ where: { id: paymentId }, data: { status: 'REFUNDED' } });
     return { status: 'REFUNDED' };

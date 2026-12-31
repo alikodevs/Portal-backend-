@@ -10,6 +10,7 @@ export function mountServiceProxies(
   const practiceUrl = env.PRACTICE_SERVICE_URL || 'http://127.0.0.1:3002';
   const commUrl = env.COMMUNICATION_SERVICE_URL || 'http://127.0.0.1:3003';
   const billingUrl = env.BILLING_SERVICE_URL || 'http://127.0.0.1:3004';
+  const platformUrl = env.PLATFORM_SERVICE_URL || env.LEGACY_MONOLITH_URL || 'http://127.0.0.1:4000';
 
   const makeProxy = (target: string, ws = false) =>
     createProxyMiddleware<Request, Response>({
@@ -54,9 +55,11 @@ export function mountServiceProxies(
   // 3. Communication Service Routes (HTTP + WebSocket)
   app.use(['/api/messages', '/api/notifications'], makeProxy(commUrl, true));
 
+  app.use('/webhooks/stripe', makeProxy(billingUrl));
+
   // 4. Billing Service Routes
   app.use(['/api/invoices', '/api/payments'], makeProxy(billingUrl));
 
   // Keep platform sessions and data together until the platform cutover.
-  if (env.LEGACY_MONOLITH_URL) app.use('/api/platform', makeProxy(env.LEGACY_MONOLITH_URL));
+  app.use('/api/platform', makeProxy(platformUrl));
 }

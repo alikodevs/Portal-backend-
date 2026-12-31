@@ -37,6 +37,7 @@ describe('migrated portal accounts', () => {
       { email: profile.email, password: testPassword, firm_slug: 'demo' },
     );
     expect(res.user).not.toHaveProperty('passwordHash');
+    expect(res.user).toMatchObject({ user_type: 'staff', aal: 'aal1' });
     expect(db.tenant.findFirst).toHaveBeenCalledWith({ where: { subdomain: 'demo' } });
     const upgrade = db.profile.updateMany.mock.calls[0][0];
     expect(upgrade.where).toEqual({ id: profile.id, passwordHash: legacy });
@@ -62,7 +63,7 @@ describe('migrated portal accounts', () => {
       { headers: {} },
       { idToken: 'sample', portal: 'staff', firm_slug: 'example' },
     );
-    expect(login.user).toMatchObject({ tenant_id: 'firm', user_type: 'staff' });
+    expect(login.user).toMatchObject({ tenant_id: 'firm', user_type: 'staff', aal: 'aal1' });
   });
 
   it('refreshes a client profile without returning stored passwords', async () => {

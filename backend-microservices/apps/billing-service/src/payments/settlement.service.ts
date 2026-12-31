@@ -4,6 +4,7 @@ import { DomainEvents } from '@workspace/contracts';
 import { bookingKey, callService, firmHeaders } from '@workspace/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StripeService } from './stripe.service';
+import { publicFirm } from '@workspace/common';
 import type Stripe from 'stripe';
 
 type PaymentInput = {
@@ -52,16 +53,24 @@ export class SettlementService {
   }
 
   async startBooking(headers: Record<string, string>, body: object) {
+    const firm = await publicFirm(headers);
+    await this.stripe.checkoutClient(firm.id, 'usd');
     const result = await this.practice<{
       data: {
-        appointment: { id: string; referenceNumber: string; consultationFee: string; lead: { email: string } };
+        appointment: {
+          id: string;
+          referenceNumber: string;
+          consultationFee: string;
+          lead: { email: string };
+        };
         lead: { tenantId: string };
       };
     }>('reserve', body, firmHeaders(headers));
     const { appointment, lead } = result.data;
     const tenantId = lead.tenantId,
       appointmentId = appointment.id;
-    const amountCents = Math.round(Number(appointment.consultationFee) * 100);
+    if (tenantId !== firm.id) throw new BadRequestException('Firm mismatch');
+    const amountCents = new Prisma.Decimal(appointment.consultationFee).times(100).toNumber();
     const slug = headers['x-tenant-slug'] ? '&tenant=' + encodeURIComponent(headers['x-tenant-slug']) : '';
     try {
       const session = await this.stripe.createCheckoutSession({
@@ -86,7 +95,7 @@ export class SettlementService {
     }
   }
 
-  async fulfill(session: Stripe.Checkout.Session) {
+  async fulfill(session: Stripe.Checkout.Session, eventKey: string, attemptKey: string) {
     const result = {
       sessionId: session.id,
       paymentStatus: session.payment_status,
@@ -94,7 +103,8 @@ export class SettlementService {
     };
     if (!result.paid) return result;
     const { tenantId, invoiceId, appointmentId, kind, amountCents, clientId } = session.metadata || {};
-    if (kind !== 'booking' && kind !== 'invoice' && kind !== 'appointment') return result;
+    if (kind !== 'booking' && kind !== 'invoice' && kind !== 'appointment')
+      throw new BadRequestException('Unknown checkout purpose');
     if (
       !tenantId ||
       !(kind === 'invoice' ? invoiceId : appointmentId) ||
@@ -107,7 +117,8 @@ export class SettlementService {
     const reference =
       typeof session.payment_intent === 'string'
         ? session.payment_intent
-        : session.payment_intent?.id || session.id;
+        : session.payment_intent?.id;
+    if (!reference?.startsWith('pi_')) throw new BadRequestException('Missing payment reference');
     const owner =
       appointmentId && !clientId
         ? await this.practice<{ clientId: string }>('prepare', {
@@ -116,16 +127,18 @@ export class SettlementService {
             amountCents: session.amount_total,
           })
         : { clientId };
-    const payment = await this.record({
+    const payment = await this.stripe.store.run(
       tenantId,
-      invoiceId,
-      appointmentId,
-      clientId: owner.clientId,
-      provider: 'STRIPE',
-      reference,
-      currency: session.currency || '',
-      amount: session.amount_total / 100,
-    });
+      async (db) =>
+        (
+          await db.query('SELECT * FROM settle_stripe($1,$2,$3,$4)', [
+            eventKey,
+            attemptKey,
+            reference,
+            owner.clientId || null,
+          ])
+        ).rows[0],
+    );
     // Always retry the idempotent practice write on redelivery if the first
     // attempt stopped after the billing transaction committed.
     if (appointmentId) {
@@ -145,7 +158,8 @@ export class SettlementService {
 
   async record(input: PaymentInput) {
     const { tenantId, invoiceId, amount, provider, reference, appointmentId } = input;
-    const cents = Math.round(amount * 100);
+    if (provider !== 'MANUAL') throw new BadRequestException('Online payments require verified events');
+    const cents = new Prisma.Decimal(amount).times(100).toNumber();
     if (!tenantId || !Number.isSafeInteger(cents) || cents <= 0 || cents / 100 !== amount) {
       throw new BadRequestException('Payment must be a positive amount in whole cents');
     }
@@ -189,6 +203,7 @@ export class SettlementService {
             })
           : null;
       if (!invoice) throw new NotFoundException('Invoice not found');
+      if (invoice.stripeInvoiceId) throw new ConflictException('Hosted invoices require verified Stripe payments.');
       if (input.currency !== undefined && invoice.currency.toLowerCase() !== input.currency.toLowerCase()) {
         throw new ConflictException('Payment currency does not match the invoice');
       }

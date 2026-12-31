@@ -170,12 +170,12 @@ model OutboxEvent {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([published, createdAt])
-  @@map("outbox_events")
+  @@map("user_outbox_events")
 }
 
 model ProcessedEvent {
   eventId     String   @id @map("event_id") @db.VarChar(255)
   processedAt DateTime @default(now()) @map("processed_at")
 
-  @@map("processed_events")
+  @@map("user_processed_events")
 }

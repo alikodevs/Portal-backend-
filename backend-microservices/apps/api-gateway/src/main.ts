@@ -17,7 +17,7 @@ async function bootstrap() {
   app.useLogger(logger);
 
   app.use(helmet());
-  app.enableCors({ origin: true, credentials: true });
+  app.enableCors({ origin: (process.env.FRONTEND_URL || 'http://localhost:8080,http://127.0.0.1:8080,http://127.0.0.1:5173').split(','), credentials: true });
   app.use(createSubscriptionMiddleware(app.get(CacheService), app.get(JwtService)));
 
   mountServiceProxies(app);

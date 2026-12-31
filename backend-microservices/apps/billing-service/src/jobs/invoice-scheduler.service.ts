@@ -6,9 +6,11 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { SchedulerService } from '@workspace/scheduler';
+import type { PaymentReminder } from '@prisma/client/billing';
 import { bookingKey, callService } from '@workspace/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { remainingCents } from '../payments/settlement.service';
+import { StripeStore } from '../payments/stripe-store';
 
 const QUEUE_NAME = 'billing.invoice-overdue';
 type Delivery = { success: boolean; reason?: string; messageId?: string };
@@ -18,18 +20,21 @@ export class InvoiceSchedulerService implements OnModuleInit {
   constructor(
     private readonly scheduler: SchedulerService,
     private readonly prisma: PrismaService,
+    private readonly stripe: StripeStore,
   ) {}
 
   async onModuleInit() {
     if (process.env.ENABLE_BULLMQ_WORKERS === 'false') return;
     this.scheduler.registerWorker(QUEUE_NAME, async () => {
-      await this.processDue();
+      await this.prisma.eachFirm(id=>this.processDue(id));
     });
     await this.scheduler
       .getQueue(QUEUE_NAME)
       .add('scan-overdue-invoices', {}, { repeat: { pattern: '*/15 * * * *' } });
   }
 
+  schedule(tenantId: string, invoiceId: string, type: string, date: Date, automatic?: false): Promise<PaymentReminder>;
+  schedule(tenantId: string, invoiceId: string, type: string, date: Date, automatic: boolean): Promise<PaymentReminder | null>;
   async schedule(tenantId: string, invoiceId: string, type: string, date: Date, automatic = false) {
     if (!tenantId || !invoiceId || !Number.isFinite(date.getTime()))
       throw new BadRequestException('Invoice and date required');
@@ -66,6 +71,14 @@ export class InvoiceSchedulerService implements OnModuleInit {
     });
     if (!row) throw new NotFoundException('Reminder not found');
     const { invoice } = row;
+    // Recheck at delivery time because a credit can arrive after scheduling.
+    const hostedState = invoice.stripeInvoiceId
+      ? await this.stripe.run(tenantId, async db => (await db.query(
+          `SELECT hosted_state FROM stripe_attempts
+           WHERE tenant_id=$1 AND resource=$2 AND hosted_invoice_id=$3`,
+          [tenantId, 'invoice/' + invoice.id, invoice.stripeInvoiceId],
+        )).rows[0]?.hosted_state)
+      : null;
     const claim = await this.prisma.paymentReminder.updateMany({
       where: { id, tenantId, status: { in: force ? ['PENDING', 'FAILED', 'SKIPPED'] : ['PENDING'] } },
       data: { status: 'SENDING' },
@@ -74,6 +87,8 @@ export class InvoiceSchedulerService implements OnModuleInit {
     let delivery: Delivery;
     if (
       !['DUE', 'OVERDUE'].includes(invoice.status) ||
+      (invoice.stripeInvoiceId && hostedState !== 'ISSUED') ||
+      remainingCents(invoice) <= 0 ||
       invoice.tenantId !== tenantId ||
       invoice.clientId !== row.clientId
     ) {

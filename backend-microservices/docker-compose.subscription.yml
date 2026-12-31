@@ -1,9 +1,8 @@
-# Optional integration with the separate subscription-server Compose project.
+# Compatibility overlay for deployments that still pass this file explicitly.
 services:
   api-gateway:
-    networks: [default, control-plane]
     environment:
-      LEGACY_MONOLITH_URL: http://subscription-server:4000
+      PLATFORM_SERVICE_URL: http://platform-service:4000
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/platform/public/site').then(async r => process.exit(r.ok && (await r.json()).success === true ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s
@@ -11,14 +10,8 @@ services:
       start_period: 15s
       retries: 4
   user-service:
-    networks: [default, control-plane]
     env_file:
       - path: ../subscription-sync.local
         required: false
     environment:
-      SUBSCRIPTION_SERVER_URL: http://subscription-server:4000
-
-networks:
-  control-plane:
-    external: true
-    name: serawit-control-plane
+      SUBSCRIPTION_SERVER_URL: http://platform-service:4000

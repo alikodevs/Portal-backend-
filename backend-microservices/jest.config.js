@@ -1,28 +1,16 @@
+const { pathsToModuleNameMapper } = require('ts-jest');
+const { compilerOptions } = require('./tsconfig.base.json');
+
 module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '.',
+  setupFiles: ['<rootDir>/scripts/test-env.cjs'],
   testRegex: '.*\\.spec\\.ts$',
   testPathIgnorePatterns: ['/node_modules/', '/dist/', '/.nx/'],
   modulePathIgnorePatterns: ['<rootDir>/dist/', '<rootDir>/.nx/'],
   transform: {
-    '^.+\\.(t|j)s$': ['ts-jest', { tsconfig: 'tsconfig.base.json', isolatedModules: true }],
+    '^.+\\.(t|j)s$': ['ts-jest', { tsconfig: { isolatedModules: true } }],
   },
-  moduleNameMapper: {
-    '^@workspace/config$': '<rootDir>/libs/config/src/index.ts',
-    '^@workspace/common$': '<rootDir>/libs/common/src/index.ts',
-    '^@workspace/logger$': '<rootDir>/libs/logger/src/index.ts',
-    '^@workspace/database$': '<rootDir>/libs/database/src/index.ts',
-    '^@workspace/event-bus$': '<rootDir>/libs/event-bus/src/index.ts',
-    '^@workspace/auth$': '<rootDir>/libs/auth/src/index.ts',
-    '^@workspace/cache$': '<rootDir>/libs/cache/src/index.ts',
-    '^@workspace/storage$': '<rootDir>/libs/storage/src/index.ts',
-    '^@workspace/websocket$': '<rootDir>/libs/websocket/src/index.ts',
-    '^@workspace/scheduler$': '<rootDir>/libs/scheduler/src/index.ts',
-    '^@workspace/contracts$': '<rootDir>/libs/contracts/src/index.ts',
-    '^@prisma/client/user$': '<rootDir>/node_modules/@prisma/client/user',
-    '^@prisma/client/practice$': '<rootDir>/node_modules/@prisma/client/practice',
-    '^@prisma/client/communication$': '<rootDir>/node_modules/@prisma/client/communication',
-    '^@prisma/client/billing$': '<rootDir>/node_modules/@prisma/client/billing',
-  },
+  moduleNameMapper: pathsToModuleNameMapper(compilerOptions.paths, { prefix: '<rootDir>/' }),
   testEnvironment: 'node',
 };

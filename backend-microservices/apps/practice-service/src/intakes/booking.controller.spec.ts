@@ -89,6 +89,17 @@ it('leaves eligible cancellations pending until a Stripe refund succeeds', async
   const res = await appointments.cancelPost({ user: { tenant_id: 'firm', role: 'STAFF' } }, 'a');
   expect(res.data).toMatchObject({ payment_status: 'REFUND_PENDING', status: 'CANCELLED' });
 });
+it('checks a pending refund on retry without writing pending over a completed refund', async () => {
+  const { appointments, tx } = setup(0);
+  tx.appointment.findFirst.mockResolvedValueOnce({
+    id: 'a', tenantId: 'firm', status: 'CANCELLED', paymentStatus: 'REFUND_PENDING',
+    invoiceId: 'invoice', paymentId: 'payment', consultationFee: 30,
+  });
+  const billing = jest.spyOn(appointments as any, 'billing').mockResolvedValue({ status: 'REFUND_PENDING' });
+  await appointments.cancelPost({ user: { tenant_id: 'firm', role: 'STAFF' } }, 'a');
+  expect(billing).toHaveBeenCalledWith('refund', expect.objectContaining({ paymentId: 'payment' }));
+  expect(tx.appointment.update).not.toHaveBeenCalled();
+});
 it('keeps the current time when proposing and forbids the same party from accepting', async () => {
   const { appointments, tx } = setup(0);
   const req = { user: { id: 'c1', role: 'CLIENT', tenant_id: 'firm' } };

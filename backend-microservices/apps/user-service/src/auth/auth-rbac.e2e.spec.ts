@@ -52,8 +52,13 @@ describe('Auth & RBAC HTTP Integration (user-service)', () => {
       .expect(403);
   });
 
-  it('allows FIRM_ADMIN to create custom roles', async () => {
+  it('blocks a password-only staff session before evaluating permissions', async () => {
     const adminToken = await jwtService.signAsync({ id: 'u1', role: 'FIRM_ADMIN', tenant_id: 't1', user_type: 'staff' });
+    await request(app.getHttpServer()).get('/api/roles').set('Authorization', `Bearer ${adminToken}`).expect(403);
+  });
+
+  it('allows a verified FIRM_ADMIN to create custom roles', async () => {
+    const adminToken = await jwtService.signAsync({ id: 'u1', role: 'FIRM_ADMIN', tenant_id: 't1', user_type: 'staff', aal: 'aal2' });
     const res = await request(app.getHttpServer())
       .post('/api/roles')
       .set('Authorization', `Bearer ${adminToken}`)

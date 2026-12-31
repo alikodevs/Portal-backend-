@@ -32,6 +32,8 @@ COPY --from=builder /app/package*.json /app/.npmrc ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 
+COPY scripts/migrate.cjs ./scripts/migrate.cjs
+COPY infra ./infra
 COPY scripts/register-built.cjs ./scripts/register-built.cjs
 
 CMD ["sh", "-c", "exec node -r ./scripts/register-built.cjs dist/apps/${SERVICE_NAME}/apps/${SERVICE_NAME}/src/main.js"]

@@ -39,7 +39,7 @@ describe('gateway forwarding', () => {
   });
   it('forwards the original Stripe bytes and header', async () => {
     const body = '{  "id": "evt_1" }\n';
-    const path = '/api/payments/stripe/webhook';
+    const path = '/webhooks/stripe/opaque-token';
     const response = await request(app)
       .post(path)
       .type('json')

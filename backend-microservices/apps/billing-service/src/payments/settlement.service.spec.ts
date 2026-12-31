@@ -42,8 +42,12 @@ function fixture() {
     paymentPlan: { findMany: jest.fn().mockResolvedValue([{ id: 'plan' }]) },
     paymentReminder: { findMany: jest.fn().mockResolvedValue([{ id: 'reminder' }]) },
   };
-  const db = { ...tx, $transaction: jest.fn((fn) => fn(tx)) };
-  const stripe = { createCheckoutSession: jest.fn().mockResolvedValue({ url: 'checkout', sessionId: 'cs_1' }) };
+  const db = { ...tx, $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) => fn(tx)) };
+  const stripe = {
+    checkoutClient: jest.fn(),
+    store: { client: jest.fn(), run: jest.fn().mockResolvedValue({ id: 'payment', invoiceId }) },
+    createCheckoutSession: jest.fn().mockResolvedValue({ url: 'checkout', sessionId: 'cs_1' }),
+  };
   return { tx, db, stripe, service: new SettlementService(db as any, stripe as any) };
 }
 
@@ -79,6 +83,10 @@ describe('billing routes', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
+  it.each(['draft', 'publish'])('blocks clients from the hosted invoice %s action',async action=>{
+    await request(app.getHttpServer()).post('/api/invoices/'+invoiceId+'/stripe/'+action).expect(403);
+  });
+
   it.each([
     ['plans', 'plan'],
     ['reminders', 'reminder'],
@@ -90,19 +98,22 @@ describe('billing routes', () => {
     expect(db.payment.findFirst).not.toHaveBeenCalled();
   });
   it('accepts the public page payload and uses only the firm reservation fee', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValue(
-      Response.json({
-        data: {
-          appointment: {
-            id: 'appt',
-            referenceNumber: 'CONS-1',
-            consultationFee: '30.00',
-            lead: { email: 'a@example.org' },
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(Response.json({ data: { id: tenantId } }))
+      .mockResolvedValue(
+        Response.json({
+          data: {
+            appointment: {
+              id: 'appt',
+              referenceNumber: 'CONS-1',
+              consultationFee: '30.00',
+              lead: { email: 'a@example.org' },
+            },
+            lead: { tenantId },
           },
-          lead: { tenantId },
-        },
-      }),
-    );
+        }),
+      );
     const r = await request(app.getHttpServer())
       .post('/api/payments/stripe/public-booking-session')
       .set('x-tenant-slug', 'firm')
@@ -133,34 +144,31 @@ describe('billing routes', () => {
       expect.objectContaining({ where: { id: invoiceId, tenantId, clientId: 'u1' } }),
     );
   });
-  it('verifies inline payments against the reservation before recording them', async () => {
-    const retrieveIntent = jest
-      .fn()
-      .mockResolvedValue({
-        id: 'pi_sample',
-        status: 'succeeded',
-        amount_received: 3000,
-        currency: 'usd',
-        metadata: { kind: 'inline-booking', tenantId, email: 'a@example.org' },
-      });
-    const record = jest.fn().mockResolvedValue({ invoiceId, id: 'p' });
-    const controller = new AppointmentBillingController({} as any, { retrieveIntent } as any, { record } as any);
-    const args = {
-      tenantId,
-      email: 'a@example.org',
-      amountCents: 3000,
-      intentId: 'pi_sample',
-      appointmentId: 'a',
-      clientId: 'c',
-    };
-    await expect(controller.inline('local-test', { ...args, amountCents: 2500 })).rejects.toThrow('verified');
+  it('rejects browser-supplied payment intent settlement', async () => {
+    const record = jest.fn();
+    const controller = new AppointmentBillingController({} as any, {} as any, { record } as any);
+    await expect(
+      controller.inline('local-test', {
+        tenantId,
+        email: 'test@example.com',
+        amountCents: 3000,
+        intentId: 'pi_test',
+      }),
+    ).rejects.toThrow('hosted');
     expect(record).not.toHaveBeenCalled();
-    await expect(controller.inline('local-test', args)).resolves.toEqual({ invoiceId, paymentId: 'p' });
-    expect(record).toHaveBeenCalledTimes(1);
+  });
+  it('rejects a restricted firm before reserving an appointment', async () => {
+    stripe.createCheckoutSession.mockClear();
+    const http = jest.spyOn(global, 'fetch').mockResolvedValueOnce(Response.json({data:{id:tenantId}}));
+    stripe.checkoutClient.mockRejectedValueOnce(new Error('restricted'));
+    await expect(app.get(SettlementService).startBooking({'x-tenant-id':tenantId}, {})).rejects.toThrow('restricted');
+    expect(http).toHaveBeenCalledTimes(1);
+    expect(stripe.createCheckoutSession).not.toHaveBeenCalled();
   });
   it('releases a reservation if Stripe fails to create the checkout session', async () => {
     const http = jest
       .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(Response.json({ data: { id: tenantId } }))
       .mockResolvedValueOnce(
         Response.json({
           data: {
@@ -174,14 +182,14 @@ describe('billing routes', () => {
     await expect(app.get(SettlementService).startBooking({ 'x-tenant-id': tenantId }, {})).rejects.toThrow(
       'offline',
     );
-    expect(JSON.parse(String(http.mock.calls[1][1]?.body))).toEqual({
+    expect(JSON.parse(String(http.mock.calls[2][1]?.body))).toEqual({
       action: 'release',
       tenantId,
       appointmentId: 'a',
     });
   });
   it('retries practice confirmation after billing commit without recording a second payment', async () => {
-    const { tx, service } = fixture();
+    const { stripe, service } = fixture();
     const http = jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(Response.json({}, { status: 503 }))
@@ -192,15 +200,21 @@ describe('billing routes', () => {
       amount_total: 3000,
       currency: 'usd',
       payment_intent: 'pi_1',
-      metadata: { kind: 'booking', tenantId, amountCents: '3000', appointmentId: 'apt', clientId: 'test-client' },
+      metadata: {
+        kind: 'booking',
+        tenantId,
+        amountCents: '3000',
+        appointmentId: 'apt',
+        clientId: 'test-client',
+      },
     };
-    await expect(service.fulfill(session)).rejects.toThrow();
-    tx.payment.findFirst.mockResolvedValueOnce({ id: 'payment', invoiceId, status: 'SUCCESS', amount: 30 });
-    await expect(service.fulfill(session)).resolves.toMatchObject({ appointment: { status: 'CONFIRMED' } });
+    await expect(service.fulfill(session, 'event', 'attempt')).rejects.toThrow();
+
+    await expect(service.fulfill(session, 'event', 'attempt')).resolves.toMatchObject({
+      appointment: { status: 'CONFIRMED' },
+    });
     expect(http).toHaveBeenCalledTimes(2);
-    expect(tx.invoice.create).toHaveBeenCalledTimes(1);
-    expect(tx.payment.create).toHaveBeenCalledTimes(1);
-    expect(tx.outboxEvent.create).toHaveBeenCalledTimes(1);
+    expect(stripe.store.run).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -220,16 +234,16 @@ describe('settlement', () => {
     expect(tx.payment.create).not.toHaveBeenCalled();
   });
   it('does not fulfill unpaid or mismatched sessions', async () => {
-    const { tx, service } = fixture();
+    const { stripe, service } = fixture();
     const session: any = {
       id: 'cs_1',
       payment_status: 'unpaid',
       metadata: { kind: 'booking', tenantId, appointmentId: 'a', amountCents: '3000' },
     };
-    await expect(service.fulfill(session)).resolves.toMatchObject({ paid: false });
+    await expect(service.fulfill(session, 'event', 'attempt')).resolves.toMatchObject({ paid: false });
     await expect(
-      service.fulfill({ ...session, payment_status: 'paid', amount_total: 20, currency: 'usd' }),
-    ).rejects.toThrow();
-    expect(tx.payment.create).not.toHaveBeenCalled();
+      service.fulfill({ ...session, payment_status: 'paid', amount_total: 20, currency: 'usd' }, 'event', 'attempt'),
+    ).rejects.toThrow('Checkout does not match the expected payment');
+    expect(stripe.store.run).not.toHaveBeenCalled();
   });
 });

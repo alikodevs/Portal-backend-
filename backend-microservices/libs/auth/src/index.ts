@@ -1,9 +1,13 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Global, Injectable, Module, SetMetadata } from '@nestjs/common';
+import 'dotenv/config';
+import { readFileSync } from 'node:fs';
+import { CanActivate, ExecutionContext, ForbiddenException, Global, Injectable, Module, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 
 export const IS_PUBLIC_KEY = 'isPublic';
 export const Public = () => SetMetadata(IS_PUBLIC_KEY, true);
+const STAFF_CHALLENGE = 'allowStaffChallenge';
+export const AllowStaffChallenge = () => SetMetadata(STAFF_CHALLENGE, true);
 
 export const ROLES_KEY = 'roles';
 export const Roles = (...roles: string[]) => SetMetadata(ROLES_KEY, roles);
@@ -58,9 +62,12 @@ export class JwtAuthGuard implements CanActivate {
     const token = authHeader.slice(7);
     try {
       req.user = await this.jwtService.verifyAsync(token);
+      if (req.user.user_type === 'staff' && req.user.aal !== 'aal2') {
+        return !!this.reflector.get<boolean>(STAFF_CHALLENGE, context.getHandler());
+      }
       return true;
     } catch {
-      return false;
+      throw new UnauthorizedException('Session expired. Sign in again.');
     }
   }
 }
@@ -113,9 +120,16 @@ export class SubscriptionGuard implements CanActivate {
 @Global()
 @Module({
   imports: [
-    JwtModule.register({
-      secret: process.env.JWT_SECRET || 'dev-secret',
-      signOptions: { expiresIn: process.env.JWT_EXPIRES_IN || '7d' },
+    JwtModule.registerAsync({
+      useFactory: () => {
+        const secret = process.env.JWT_SECRET_FILE
+          ? readFileSync(process.env.JWT_SECRET_FILE, 'utf8').trim()
+          : process.env.JWT_SECRET;
+        if (!secret || secret.length < 32 || secret.startsWith('change-me')) {
+          throw new Error('Configure a private JWT_SECRET of at least 32 characters');
+        }
+        return { secret, signOptions: { expiresIn: process.env.JWT_EXPIRES_IN || '7d' } };
+      },
     }),
   ],
   providers: [JwtAuthGuard, PermissionsGuard, SubscriptionGuard],

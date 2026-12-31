@@ -11,13 +11,14 @@ describe('invoice delivery', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  function fixture(count = 1) {
+  function fixture(count = 1, hostedState?: string) {
     const paymentReminder = {
       findFirst: jest.fn().mockResolvedValue({
         id: 'r',
         clientId: 'c',
         invoice: {
           id: 'i',
+          stripeInvoiceId: hostedState ? 'in_one' : null,
           tenantId: 't',
           clientId: 'c',
           currency: 'USD',
@@ -29,13 +30,24 @@ describe('invoice delivery', () => {
       updateMany: jest.fn().mockResolvedValue({ count }),
       update: jest.fn(),
     };
-    return { paymentReminder, service: new InvoiceSchedulerService({} as any, { paymentReminder } as any) };
+    const store = { run: async () => hostedState };
+    return { paymentReminder, service: new InvoiceSchedulerService({} as any, { paymentReminder } as any, store as any) };
   }
+  it('skips queued and manual reminders during invoice review', async () => {
+    const http = jest.spyOn(global, 'fetch').mockResolvedValue(Response.json({ success: true }));
+    for (const force of [false, true]) {
+      const { paymentReminder, service } = fixture(1, 'REVIEW');
+      await expect(service.send('t', 'r', force)).resolves.toMatchObject({ success: false });
+      expect(paymentReminder.update.mock.calls[0][0].data.status).toBe('SKIPPED');
+    }
+    expect(http).not.toHaveBeenCalled();
+    await expect(fixture(1, 'ISSUED').service.send('t', 'r')).resolves.toMatchObject({ success: true });
+  });
   it('sends only the remaining balance and records successful delivery', async () => {
     const http = jest.spyOn(global, 'fetch').mockResolvedValue(Response.json({ success: true }));
     const { service, paymentReminder } = fixture();
     await service.send('t', 'r');
-    expect(JSON.parse(String(http.mock.calls[0][1].body))).toMatchObject({ tenantId: 't', balance: 'USD 75.00' });
+    expect(JSON.parse(String(http.mock.calls[0][1]?.body))).toMatchObject({ tenantId: 't', balance: 'USD 75.00' });
     expect(paymentReminder.update.mock.calls[0][0].data).toMatchObject({
       status: 'SENT',
       sentAt: expect.any(Date),

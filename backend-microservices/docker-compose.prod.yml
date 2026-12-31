@@ -1,4 +1,29 @@
+# Avoid propagating migration credentials, platform keys and billing credentials through the shared env_file.
+x-runtime: &runtime
+  REDIS_HOST: redis
+  RABBITMQ_URL: ${DOCKER_RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672}
+  MIGRATION_DATABASE_URL: ""
+  POSTGRES_PASSWORD: ""
+  PORTAL_RUNTIME_PASSWORD: ""
+  STRIPE_RUNTIME_PASSWORD: ""
+  STRIPE_DATABASE_URL: ""
+  STRIPE_SECRET_KEY: ""
+  STRIPE_CONNECT_SECRET_KEY: ""
+  STRIPE_CONNECT_PUBLISHABLE_KEY: ""
+  STRIPE_CONNECT_WEBHOOK_SECRET: ""
+  STRIPE_PLATFORM_TOKEN: ""
+  STRIPE_PLATFORM_WEBHOOK_SECRET: ""
+  STRIPE_WEBHOOK_SECRET: ""
+  JWT_PLATFORM_SECRET: ""
+  DATABASE_URL_USER: ""
+  DATABASE_URL_BILLING: ""
+  DATABASE_URL_PLATFORM: ""
+  DATABASE_URL_PRACTICE: ""
+  DATABASE_URL_COMMUNICATION: ""
+
 x-service-dependencies: &service-dependencies
+  migrate:
+    condition: service_completed_successfully
   postgres:
     condition: service_healthy
   redis:
@@ -19,7 +44,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_MULTIPLE_DATABASES: user_db,practice_db,communication_db,billing_db
+      POSTGRES_DB: serawitlaw_shared
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d postgres"]
       interval: 5s
@@ -28,7 +53,20 @@ services:
       start_period: 10s
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./infra/postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh
+
+  migrate:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: billing-service
+    command: ["node","scripts/migrate.cjs"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/serawitlaw_shared
+      PORTAL_RUNTIME_PASSWORD: ${PORTAL_RUNTIME_PASSWORD:?set PORTAL_RUNTIME_PASSWORD}
+      STRIPE_RUNTIME_PASSWORD: ${STRIPE_RUNTIME_PASSWORD:?set STRIPE_RUNTIME_PASSWORD}
+
 
   redis:
     image: redis:7-alpine
@@ -49,6 +87,13 @@ services:
         SERVICE_NAME: user-service
     volumes:
       - user_uploads:/app/uploads
+    secrets:
+      - staff_mfa_key
+    environment:
+      <<: *runtime
+      STAFF_MFA_KEY_FILE: /run/secrets/staff_mfa_key
+      SUBSCRIPTION_SERVER_URL: http://platform-service:4000
+      DATABASE_URL_USER: postgresql://portal_runtime:${PORTAL_RUNTIME_PASSWORD}@postgres:5432/serawitlaw_shared?schema=app
     restart: always
     env_file: .env
     depends_on: *service-dependencies
@@ -64,8 +109,10 @@ services:
     volumes:
       - practice_uploads:/app/uploads
     environment:
+      <<: *runtime
       USER_SERVICE_URL: http://user-service:3001
       BILLING_SERVICE_URL: http://billing-service:3004
+      DATABASE_URL_PRACTICE: postgresql://portal_runtime:${PORTAL_RUNTIME_PASSWORD}@postgres:5432/serawitlaw_shared?schema=app
     restart: always
     env_file: .env
     depends_on: *service-dependencies
@@ -81,7 +128,9 @@ services:
     volumes:
       - communication_uploads:/app/uploads
     environment:
+      <<: *runtime
       USER_SERVICE_URL: http://user-service:3001
+      DATABASE_URL_COMMUNICATION: postgresql://portal_runtime:${PORTAL_RUNTIME_PASSWORD}@postgres:5432/serawitlaw_shared?schema=app
     restart: always
     env_file: .env
     depends_on: *service-dependencies
@@ -90,19 +139,54 @@ services:
       test: ["CMD-SHELL", "nc -z -w 2 127.0.0.1 \"$${COMMUNICATION_SERVICE_PORT:-3003}\""]
 
   billing-service:
+    secrets:
+      - stripe_key
     build:
       context: .
       args:
         SERVICE_NAME: billing-service
     environment:
+      <<: *runtime
       PRACTICE_SERVICE_URL: http://practice-service:3002
       USER_SERVICE_URL: http://user-service:3001
+      STRIPE_KEY_FILE: /run/secrets/stripe_key
+      STRIPE_CONNECT_SECRET_KEY: ${STRIPE_CONNECT_SECRET_KEY:-}
+      STRIPE_CONNECT_PUBLISHABLE_KEY: ${STRIPE_CONNECT_PUBLISHABLE_KEY:-}
+      STRIPE_CONNECT_WEBHOOK_SECRET: ${STRIPE_CONNECT_WEBHOOK_SECRET:-}
+      STRIPE_DATABASE_URL: postgresql://stripe_runtime:${STRIPE_RUNTIME_PASSWORD}@postgres:5432/serawitlaw_shared
+      STRIPE_PLATFORM_TOKEN: ${STRIPE_PLATFORM_TOKEN:-}
+      STRIPE_PLATFORM_WEBHOOK_SECRET: ${STRIPE_PLATFORM_WEBHOOK_SECRET:-}
+      DATABASE_URL_BILLING: postgresql://portal_runtime:${PORTAL_RUNTIME_PASSWORD}@postgres:5432/serawitlaw_shared?schema=app
     restart: always
     env_file: .env
     depends_on: *service-dependencies
     healthcheck:
       <<: *service-health
       test: ["CMD-SHELL", "nc -z -w 2 127.0.0.1 \"$${BILLING_SERVICE_PORT:-3004}\""]
+
+  platform-service:
+    build:
+      context: .
+      args:
+        SERVICE_NAME: platform-service
+    restart: always
+    env_file: .env
+    environment:
+      <<: *runtime
+      PORT: 4000
+      JWT_PLATFORM_SECRET: ${JWT_PLATFORM_SECRET:?set JWT_PLATFORM_SECRET}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PLATFORM_TOKEN: ${STRIPE_PLATFORM_TOKEN:-}
+      STRIPE_PLATFORM_WEBHOOK_SECRET: ${STRIPE_PLATFORM_WEBHOOK_SECRET:-}
+      DATABASE_URL_PLATFORM: postgresql://portal_runtime:${PORTAL_RUNTIME_PASSWORD}@postgres:5432/serawitlaw_shared?schema=app
+      PORTAL_SERVICE_URL: http://user-service:3001
+      FRONTEND_URL: ${FRONTEND_URL:-http://127.0.0.1:8080}
+    depends_on:
+      postgres: { condition: service_healthy }
+      user-service: { condition: service_healthy }
+    healthcheck:
+      <<: *service-health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
 
   api-gateway:
     build:
@@ -111,18 +195,27 @@ services:
         SERVICE_NAME: api-gateway
     restart: always
     ports:
-      - "3000:3000"
+      - "${GATEWAY_BIND_ADDRESS:-127.0.0.1}:3000:3000"
     env_file: .env
     environment:
+      <<: *runtime
       USER_SERVICE_URL: http://user-service:3001
       PRACTICE_SERVICE_URL: http://practice-service:3002
       COMMUNICATION_SERVICE_URL: http://communication-service:3003
       BILLING_SERVICE_URL: http://billing-service:3004
+      PLATFORM_SERVICE_URL: http://platform-service:4000
     depends_on:
       user-service: { condition: service_healthy }
       practice-service: { condition: service_healthy }
       communication-service: { condition: service_healthy }
       billing-service: { condition: service_healthy }
+      platform-service: { condition: service_healthy }
+
+secrets:
+  staff_mfa_key:
+    file: ${STAFF_MFA_KEY_FILE:-./.secrets/staff-mfa.key}
+  stripe_key:
+    file: ${STRIPE_KEY_FILE:-./.secrets/stripe.key}
 
 volumes:
   user_uploads:
