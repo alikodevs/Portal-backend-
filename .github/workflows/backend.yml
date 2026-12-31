@@ -32,9 +32,14 @@ jobs:
       BACKEND_IMAGE: serawitlaw-backend:${{ github.sha }}
       NX_DAEMON: 'false'
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
+      # Exclude the unrelated legacy gitlink, which has no .gitmodules mapping.
+      - name: Fetch the backend and legacy route definitions at this commit
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" |
+            tar -xz --strip-components=1 --wildcards '*/backend-microservices/*' '*/backend/src/*'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
@@ -57,7 +62,12 @@ jobs:
         with:
           name: backend-${{ github.sha }}-${{ github.run_id }}
           overwrite: true
-          path: backend-microservices/backend.tar.gz
+          path: |
+            backend-microservices/backend.tar.gz
+            backend-microservices/docker-compose.prod.yml
+            backend-microservices/docker-compose.release.yml
+            backend-microservices/infra/ci/deploy.sh
+            backend-microservices/infra/ci/activate.sh
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
@@ -73,9 +83,6 @@ jobs:
       group: backend-production
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: backend-${{ github.sha }}-${{ github.run_id }}
