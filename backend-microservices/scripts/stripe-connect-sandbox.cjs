@@ -2,9 +2,7 @@
  * The entire run is rolled back. No credentials from the payment provider are required. */
 const assert = require('node:assert/strict');
 const { randomBytes, randomUUID } = require('node:crypto');
-const { readFileSync } = require('node:fs');
-const { parse } = require('dotenv');
-const { Client } = require('pg');
+const { testDatabase } = require('./stripe-test-db.cjs');
 const { withStripeEvents } = require('./stripe-cli-sandbox.cjs');
 const { FirmConnect } = require('../apps/billing-service/src/payments/stripe-connect');
 const {
@@ -16,14 +14,7 @@ const { StripeJobs } = require('../apps/billing-service/src/payments/stripe.jobs
 const { SettlementService } = require('../apps/billing-service/src/payments/settlement.service');
 const { StripeWebhookController } = require('../apps/billing-service/src/payments/stripe-webhook.controller');
 const { BookingController } = require('../apps/practice-service/src/intakes/booking.controller');
-const local = parse(readFileSync('.secrets/stripe-local.env'));
-const db = new Client({
-  host: '127.0.0.1',
-  port: 56458,
-  database: 'serawitlaw_shared',
-  user: 'postgres',
-  password: local.LOCAL_DB_PASSWORD,
-});
+const db = testDatabase();
 const query = (sql, params) => db.query(sql, params);
 const firms = [randomUUID(), randomUUID()];
 const signingKey = 'whsec_' + randomBytes(32).toString('hex');

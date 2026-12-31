@@ -1,0 +1,8 @@
+# Publish the disposable database and gateway on random loopback ports.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1::5432"
+  api-gateway:
+    ports: !override
+      - "127.0.0.1::3000"

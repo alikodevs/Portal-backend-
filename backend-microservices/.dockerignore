@@ -6,3 +6,9 @@ dist
 *.log
 uploads
 .secrets
+tmp
+logs
+docs
+**/.env*
+**/*.pem
+**/*.key

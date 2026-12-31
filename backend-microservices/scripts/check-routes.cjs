@@ -65,6 +65,12 @@ async function check() {
   // The shared ingress authenticates the tenant by its endpoint-specific signing secret.
   if (!endpoints.has('POST /webhooks/stripe/:token')) throw Error('Missing Stripe ingress');
   legacy.delete('POST /api/payments/stripe/webhook');
+  // Clients read the appointment after checkout. Only the verified worker may settle it.
+  const browserVerification = 'POST /api/appointments/:id/verify-payment';
+  if (endpoints.has(browserVerification)) throw Error('Browser payment verification must stay retired');
+  legacy.delete(browserVerification);
+  legacy.add('GET /api/appointments/:id');
+  legacy.add('POST /internal/bookings/settle');
   const missing = [...legacy].filter((entry) => !endpoints.has(entry));
   console.log({ legacy: legacy.size, missing });
   if (missing.length) process.exitCode = 1;

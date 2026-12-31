@@ -1,0 +1,102 @@
+name: Backend CI/CD
+
+on:
+  push:
+    paths:
+      - 'backend-microservices/**'
+      - 'backend/src/routes/**'
+      - 'backend/src/app.js'
+      - '.github/workflows/backend.yml'
+  pull_request:
+    paths:
+      - 'backend-microservices/**'
+      - 'backend/src/routes/**'
+      - 'backend/src/app.js'
+      - '.github/workflows/backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: backend-microservices
+
+jobs:
+  verify:
+    name: Test and build backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      BACKEND_IMAGE: serawitlaw-backend:${{ github.sha }}
+      NX_DAEMON: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend-microservices/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run prisma:generate:all
+      - run: npm test -- --ci --silent
+      - name: Check gateway route coverage
+        run: JWT_SECRET="$(openssl rand -hex 32)" npm run check:routes
+      - name: Compile all six services into the release image
+        run: docker build --tag "$BACKEND_IMAGE" .
+      - name: Start disposable stack and verify migrations, tenant isolation and payments
+        run: bash infra/ci/smoke.sh
+      - name: Package the tested image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.BACKEND_DEPLOY_ENABLED == 'true'
+        run: docker save "$BACKEND_IMAGE" | gzip -1 > backend.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.BACKEND_DEPLOY_ENABLED == 'true'
+        with:
+          name: backend-${{ github.sha }}-${{ github.run_id }}
+          overwrite: true
+          path: backend-microservices/backend.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    name: Deploy tested backend to VPS
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.BACKEND_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    concurrency:
+      group: backend-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: backend-${{ github.sha }}-${{ github.run_id }}
+          path: backend-microservices
+      - name: Skip superseded main commits
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$current" == "$GITHUB_SHA" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::A newer commit is on main. Skipping this release."
+          fi
+      - name: Transfer and activate the tested image
+        if: steps.head.outputs.deploy == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: bash infra/ci/deploy.sh

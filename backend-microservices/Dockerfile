@@ -1,24 +1,26 @@
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 
 # Prisma detects the OpenSSL ABI while generating its native query engines.
 # Alpine images do not include OpenSSL by default, which makes Prisma fall
 # back to the obsolete 1.1 ABI and fail at runtime on current Alpine releases.
-RUN apk add --no-cache openssl
+RUN apk add --no-cache openssl python3 make g++
 
-COPY package*.json .npmrc nx.json tsconfig.base.json ./
+COPY package*.json .npmrc nx.json tsconfig*.json ./
+RUN npm ci --no-audit --no-fund
+
 COPY libs ./libs
 COPY apps ./apps
 COPY scripts/seed.ts ./scripts/seed.ts
 
-RUN npm ci --no-audit --no-fund
 RUN npm run prisma:generate:all
 
-ARG SERVICE_NAME
+ARG SERVICE_NAME=all
 ENV NX_DAEMON=false
-RUN npx nx build ${SERVICE_NAME}
+RUN if [ "$SERVICE_NAME" = all ]; then npm run build:all -- --parallel=2; \
+    else npx nx build "$SERVICE_NAME"; fi
 
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 

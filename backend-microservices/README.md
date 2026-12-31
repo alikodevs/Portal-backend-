@@ -14,6 +14,10 @@ See [Migration status](docs/migration-status.md) for route coverage, platform fo
 
 Import the [role-based Postman collection and environment](../postman/gateway/README.md) to exercise the gateway on port 3000.
 
+## CI and VPS deployment
+
+[Backend CI/CD](docs/ci-cd.md) explains the GitHub checks, production environment, VPS setup and rollback procedure.
+
 ## Quick start
 
 Before the first start, create the staff authenticator encryption key once with `node scripts/stripe-keygen.cjs --staff-mfa` from this directory. Set `STAFF_MFA_KEY_FILE` to a private file outside the repository on a VPS. The development default is `.secrets/staff-mfa.key`. Back up the key separately from the database and use the same key for every user-service replica and restore. The billing service has its own separate key.

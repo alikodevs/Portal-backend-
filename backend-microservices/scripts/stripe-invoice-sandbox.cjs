@@ -3,8 +3,7 @@
 const assert = require('node:assert/strict');
 const { mock } = require('node:test');
 const { randomBytes, randomUUID } = require('node:crypto');
-const { readFileSync } = require('node:fs');
-const { Client } = require('pg');
+const { testDatabase } = require('./stripe-test-db.cjs');
 const { withStripeEvents } = require('./stripe-cli-sandbox.cjs');
 const { authenticator } = require('otplib');
 const { CheckoutController } = require('../apps/billing-service/src/invoices/checkout.controller');
@@ -12,7 +11,6 @@ const { StripeJobs } = require('../apps/billing-service/src/payments/stripe.jobs
 const { StripeWebhookController } = require('../apps/billing-service/src/payments/stripe-webhook.controller');
 const { reconcile } = require('../apps/billing-service/src/payments/stripe-reconciliation');
 const { HostedInvoices } = require('../apps/billing-service/src/invoices/hosted-invoices');
-const env = require('dotenv').parse(readFileSync('.secrets/stripe-local.env'));
 const tenants = [randomUUID(), randomUUID()];
 const secret = 'whsec_' + randomBytes(32).toString('hex');
 Object.assign(process.env, {
@@ -24,13 +22,7 @@ Object.assign(process.env, {
   STRIPE_WEBHOOK_ORIGIN: 'https://sandbox.example.test',
   STRIPE_CONNECT_WEBHOOK_SECRET: secret,
 });
-const db = new Client({
-  host: '127.0.0.1',
-  port: 56458,
-  database: 'serawitlaw_shared',
-  user: 'postgres',
-  password: env.LOCAL_DB_PASSWORD,
-});
+const db = testDatabase();
 const query = (sql, values) => db.query(sql, values);
 async function testFirm(tenant, index, send) {
   const actor = randomUUID();
